@@ -129,7 +129,11 @@ celerybeat.pid
 
 # Environments
 .env
+.env.*
+!.env.example
+.envrc
 .venv
+.venv-*/
 env/
 venv/
 ENV/
@@ -160,12 +164,11 @@ dmypy.json
 # Cython debug symbols
 cython_debug/
 
-# PyCharm
-#  JetBrains specific template is maintained in a separate JetBrains.gitignore that can
-#  be found at https://github.com/github/gitignore/blob/main/Global/JetBrains.gitignore
-#  and can be added to the global gitignore or merged into this file.  For a more nuclear
-#  option (not recommended) you can uncomment the following to ignore the entire idea folder.
-#.idea/
+# Local IDE settings
+.idea/
+.vscode/
+.cursor/
+*.code-workspace
 
 # Ruff stuff:
 .ruff_cache/
@@ -179,3 +182,12 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+
+# Local invoice documents, exports, and database backups
+/data/
+/storage/
+/uploads/
+/private/
+/invoices/
+*.dump
+*.pgdump
