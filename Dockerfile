@@ -12,7 +12,11 @@ RUN python -m pip install --no-cache-dir -r requirements-dev.txt \
     && chown app:app /app
 
 COPY app ./app
+COPY alembic.ini ./
+COPY alembic ./alembic
+COPY scripts ./scripts
 COPY tests ./tests
+COPY data/synthetic/vendors.json ./data/synthetic/vendors.json
 
 USER app
 EXPOSE 8000

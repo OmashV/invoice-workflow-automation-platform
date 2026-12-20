@@ -184,7 +184,11 @@ cython_debug/
 .cursorindexingignore
 
 # Local invoice documents, exports, and database backups
-/data/
+/data/*
+!/data/synthetic/
+/data/synthetic/*
+!/data/synthetic/vendors.json
+documents/
 /storage/
 /uploads/
 /private/

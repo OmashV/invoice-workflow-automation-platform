@@ -22,7 +22,11 @@ htmlcov/
 build/
 dist/
 docs/
-/data/
+/data/*
+!/data/synthetic/
+/data/synthetic/*
+!/data/synthetic/vendors.json
+**/documents/
 /storage/
 /uploads/
 /private/
