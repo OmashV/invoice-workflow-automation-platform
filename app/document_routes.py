@@ -25,6 +25,8 @@ from app.document_errors import DocumentError, StorageIntegrityError
 from app.document_ingestion import ingest_document
 from app.document_schemas import DocumentMetadata, DocumentPage, ErrorDetails, ErrorResponse, UploadResult
 from app.document_storage import DocumentStorage
+from app.extraction_schemas import ExtractionDetails, ExtractionResult
+from app.extraction_service import process_document, read_extraction
 from app.file_validation import CANONICAL_EXTENSIONS, attachment_filename, file_size_error
 from app.models import Document, DocumentStatus
 
@@ -44,7 +46,9 @@ class DocumentRoute(APIRoute):
                 return await route(request)
             except DocumentError as error:
                 problem = error
-                event = "database_failure" if error.status_code == 503 else "document_request_rejected"
+                event = {"DATABASE_UNAVAILABLE": "database_failure", "SOURCE_UNAVAILABLE": "storage_failure"}.get(
+                    error.code, "document_request_rejected",
+                )
             except RequestValidationError:
                 problem = DocumentError(422, "INVALID_REQUEST", "The request has invalid parameters.")
                 event = "document_request_rejected"
@@ -172,6 +176,16 @@ def require_document(session: Session, document_id: UUID) -> Document:
 def document(document_id: UUID) -> DocumentMetadata:
     with Session(get_engine()) as session:
         return DocumentMetadata.model_validate(require_document(session, document_id))
+
+
+@router.post("/{document_id}/extract", responses={**READ_ERRORS, 409: {"model": ErrorResponse}})
+def extract_document(document_id: UUID, retry: bool = False) -> ExtractionResult:
+    return process_document(document_id, retry=retry, settings=Settings())
+
+
+@router.get("/{document_id}/extraction", responses=READ_ERRORS)
+def document_extraction(document_id: UUID) -> ExtractionDetails:
+    return read_extraction(document_id)
 
 
 @router.get(

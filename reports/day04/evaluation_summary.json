@@ -1,0 +1,289 @@
+{
+  "evaluator_parser_version": "1.0.0",
+  "observed_parser_versions": [
+    "1.0.0"
+  ],
+  "manifest_records": 50,
+  "unique_expected_documents": 46,
+  "excluded_exact_duplicates": 4,
+  "split_counts": {
+    "development": 27,
+    "evaluation": 19
+  },
+  "definitions": {
+    "technical_success": "Successful persisted extractions divided by all expected unique files in the group.",
+    "expected_present_accuracy": "Correct expected-present values divided by all expected-present values, including unavailable documents and failed extractions.",
+    "missing_field_rate": "Expected-present values with no actual value divided by all expected-present values.",
+    "expected_absent_accuracy": "Null predictions on successful extractions divided by all intentionally absent fields. No result never counts as correct.",
+    "line_count_accuracy": "Successful extractions with equal line counts divided by all expected unique files.",
+    "line_matching": "Compare the same row position and require equality of description, quantity, unit price, net amount and line tax. An incorrect paired row counts as one false positive and one false negative.",
+    "normalization": "Unicode NFKC, collapsed whitespace and case folding for text, ISO dates, uppercase-equivalent currency codes, and exact Decimal equality for amounts. No tolerance, arithmetic correction or OCR substitution.",
+    "processing_time": "Minimum, mean, median and maximum milliseconds across completed selected attempts, including recorded failures. Timing is extraction work through parsing and excludes database persistence."
+  },
+  "groups": [
+    {
+      "split": "all",
+      "document_type": "all",
+      "expected_documents": 46,
+      "extracted": 46,
+      "missing_documents": 0,
+      "unsuccessful_extractions": 0,
+      "technical_success_rate": 1.0,
+      "expected_present_accuracy": 1.0,
+      "missing_field_rate": 0.0,
+      "expected_absent_accuracy": 1.0,
+      "line_count_accuracy": 1.0,
+      "line_precision": 0.9642857142857143,
+      "line_recall": 0.9642857142857143,
+      "processing_ms": {
+        "count": 46,
+        "min": 4,
+        "median": 9.0,
+        "mean": 464.5869565217391,
+        "max": 2780
+      }
+    },
+    {
+      "split": "all",
+      "document_type": "digital_pdf",
+      "expected_documents": 31,
+      "extracted": 31,
+      "missing_documents": 0,
+      "unsuccessful_extractions": 0,
+      "technical_success_rate": 1.0,
+      "expected_present_accuracy": 1.0,
+      "missing_field_rate": 0.0,
+      "expected_absent_accuracy": 1.0,
+      "line_count_accuracy": 1.0,
+      "line_precision": 1.0,
+      "line_recall": 1.0,
+      "processing_ms": {
+        "count": 31,
+        "min": 4,
+        "median": 8,
+        "mean": 10.935483870967742,
+        "max": 84
+      }
+    },
+    {
+      "split": "all",
+      "document_type": "scanned_pdf",
+      "expected_documents": 10,
+      "extracted": 10,
+      "missing_documents": 0,
+      "unsuccessful_extractions": 0,
+      "technical_success_rate": 1.0,
+      "expected_present_accuracy": 1.0,
+      "missing_field_rate": 0.0,
+      "expected_absent_accuracy": null,
+      "line_count_accuracy": 1.0,
+      "line_precision": 0.9230769230769231,
+      "line_recall": 0.9230769230769231,
+      "processing_ms": {
+        "count": 10,
+        "min": 938,
+        "median": 1502.0,
+        "mean": 1645.1,
+        "max": 2780
+      }
+    },
+    {
+      "split": "all",
+      "document_type": "image",
+      "expected_documents": 5,
+      "extracted": 5,
+      "missing_documents": 0,
+      "unsuccessful_extractions": 0,
+      "technical_success_rate": 1.0,
+      "expected_present_accuracy": 1.0,
+      "missing_field_rate": 0.0,
+      "expected_absent_accuracy": null,
+      "line_count_accuracy": 1.0,
+      "line_precision": 0.7272727272727273,
+      "line_recall": 0.7272727272727273,
+      "processing_ms": {
+        "count": 5,
+        "min": 836,
+        "median": 843,
+        "mean": 916.2,
+        "max": 1169
+      }
+    },
+    {
+      "split": "development",
+      "document_type": "all",
+      "expected_documents": 27,
+      "extracted": 27,
+      "missing_documents": 0,
+      "unsuccessful_extractions": 0,
+      "technical_success_rate": 1.0,
+      "expected_present_accuracy": 1.0,
+      "missing_field_rate": 0.0,
+      "expected_absent_accuracy": 1.0,
+      "line_count_accuracy": 1.0,
+      "line_precision": 0.9583333333333334,
+      "line_recall": 0.9583333333333334,
+      "processing_ms": {
+        "count": 27,
+        "min": 4,
+        "median": 9,
+        "mean": 461.51851851851853,
+        "max": 2689
+      }
+    },
+    {
+      "split": "development",
+      "document_type": "digital_pdf",
+      "expected_documents": 18,
+      "extracted": 18,
+      "missing_documents": 0,
+      "unsuccessful_extractions": 0,
+      "technical_success_rate": 1.0,
+      "expected_present_accuracy": 1.0,
+      "missing_field_rate": 0.0,
+      "expected_absent_accuracy": 1.0,
+      "line_count_accuracy": 1.0,
+      "line_precision": 1.0,
+      "line_recall": 1.0,
+      "processing_ms": {
+        "count": 18,
+        "min": 4,
+        "median": 6.5,
+        "mean": 7.166666666666667,
+        "max": 11
+      }
+    },
+    {
+      "split": "development",
+      "document_type": "scanned_pdf",
+      "expected_documents": 6,
+      "extracted": 6,
+      "missing_documents": 0,
+      "unsuccessful_extractions": 0,
+      "technical_success_rate": 1.0,
+      "expected_present_accuracy": 1.0,
+      "missing_field_rate": 0.0,
+      "expected_absent_accuracy": null,
+      "line_count_accuracy": 1.0,
+      "line_precision": 0.96,
+      "line_recall": 0.96,
+      "processing_ms": {
+        "count": 6,
+        "min": 1118,
+        "median": 1365.5,
+        "mean": 1570.8333333333333,
+        "max": 2689
+      }
+    },
+    {
+      "split": "development",
+      "document_type": "image",
+      "expected_documents": 3,
+      "extracted": 3,
+      "missing_documents": 0,
+      "unsuccessful_extractions": 0,
+      "technical_success_rate": 1.0,
+      "expected_present_accuracy": 1.0,
+      "missing_field_rate": 0.0,
+      "expected_absent_accuracy": null,
+      "line_count_accuracy": 1.0,
+      "line_precision": 0.6923076923076923,
+      "line_recall": 0.6923076923076923,
+      "processing_ms": {
+        "count": 3,
+        "min": 843,
+        "median": 895,
+        "mean": 969,
+        "max": 1169
+      }
+    },
+    {
+      "split": "evaluation",
+      "document_type": "all",
+      "expected_documents": 19,
+      "extracted": 19,
+      "missing_documents": 0,
+      "unsuccessful_extractions": 0,
+      "technical_success_rate": 1.0,
+      "expected_present_accuracy": 1.0,
+      "missing_field_rate": 0.0,
+      "expected_absent_accuracy": null,
+      "line_count_accuracy": 1.0,
+      "line_precision": 0.9696969696969697,
+      "line_recall": 0.9696969696969697,
+      "processing_ms": {
+        "count": 19,
+        "min": 5,
+        "median": 18,
+        "mean": 468.94736842105266,
+        "max": 2780
+      }
+    },
+    {
+      "split": "evaluation",
+      "document_type": "digital_pdf",
+      "expected_documents": 13,
+      "extracted": 13,
+      "missing_documents": 0,
+      "unsuccessful_extractions": 0,
+      "technical_success_rate": 1.0,
+      "expected_present_accuracy": 1.0,
+      "missing_field_rate": 0.0,
+      "expected_absent_accuracy": null,
+      "line_count_accuracy": 1.0,
+      "line_precision": 1.0,
+      "line_recall": 1.0,
+      "processing_ms": {
+        "count": 13,
+        "min": 5,
+        "median": 9,
+        "mean": 16.153846153846153,
+        "max": 84
+      }
+    },
+    {
+      "split": "evaluation",
+      "document_type": "scanned_pdf",
+      "expected_documents": 4,
+      "extracted": 4,
+      "missing_documents": 0,
+      "unsuccessful_extractions": 0,
+      "technical_success_rate": 1.0,
+      "expected_present_accuracy": 1.0,
+      "missing_field_rate": 0.0,
+      "expected_absent_accuracy": null,
+      "line_count_accuracy": 1.0,
+      "line_precision": 0.8571428571428571,
+      "line_recall": 0.8571428571428571,
+      "processing_ms": {
+        "count": 4,
+        "min": 938,
+        "median": 1654.0,
+        "mean": 1756.5,
+        "max": 2780
+      }
+    },
+    {
+      "split": "evaluation",
+      "document_type": "image",
+      "expected_documents": 2,
+      "extracted": 2,
+      "missing_documents": 0,
+      "unsuccessful_extractions": 0,
+      "technical_success_rate": 1.0,
+      "expected_present_accuracy": 1.0,
+      "missing_field_rate": 0.0,
+      "expected_absent_accuracy": null,
+      "line_count_accuracy": 1.0,
+      "line_precision": 0.7777777777777778,
+      "line_recall": 0.7777777777777778,
+      "processing_ms": {
+        "count": 2,
+        "min": 836,
+        "median": 837.0,
+        "mean": 837,
+        "max": 838
+      }
+    }
+  ]
+}

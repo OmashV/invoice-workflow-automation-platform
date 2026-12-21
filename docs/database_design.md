@@ -99,7 +99,7 @@ All tables have named primary keys and `created_at` timestamps. SQLAlchemy gener
 | `approval_decisions` | Document, decision, and simulated actor are required. The actor is a text identifier and comments are optional. `created_at` records when the decision was saved. The document foreign key is indexed. |
 | `audit_events` | Document, event type, simulated actor, and JSONB `metadata` are required. Metadata defaults to an empty object and is exposed in the ORM as `event_metadata`. The `(document_id, created_at)` index supports document history queries. |
 
-`documents.status` is authoritative. A database check limits it to `RECEIVED`, `PROCESSING`, `NEEDS_REVIEW`, `VALIDATED`, `PENDING_APPROVAL`, `APPROVED`, `REJECTED`, `FAILED`, and `DUPLICATE`. Approval decisions and audit events record actions and observations. Decision, severity, and event codes are text fields so the workflow can define their vocabulary as those features are built.
+`documents.status` is authoritative. A database check limits it to `RECEIVED`, `PROCESSING`, `EXTRACTED`, `NEEDS_REVIEW`, `VALIDATED`, `PENDING_APPROVAL`, `APPROVED`, `REJECTED`, `FAILED`, and `DUPLICATE`. Revision `20261222_0002` adds `EXTRACTED` for readable extraction candidates. Approval decisions and audit events record actions and observations. Decision, severity, and event codes are text fields so the workflow can define their vocabulary as those features are built.
 
 ## Duplicate detection
 

@@ -21,3 +21,8 @@ class Settings(BaseSettings):
     document_max_file_bytes: int = Field(default=20 * 1024 * 1024, gt=0)
     document_max_pdf_pages: int = Field(default=25, gt=0)
     document_max_image_pixels: int = Field(default=25_000_000, gt=0)
+    ocr_language: str = Field(default="eng", pattern=r"^[a-zA-Z0-9_]+(?:\+[a-zA-Z0-9_]+)*$")
+    ocr_pdf_dpi: int = Field(default=300, ge=72, le=600)
+    ocr_page_timeout_seconds: float = Field(default=15, gt=0, le=120)
+    ocr_max_image_side: int = Field(default=4096, ge=512, le=8192)
+    ocr_max_image_pixels: int = Field(default=12_000_000, ge=262_144, le=25_000_000)

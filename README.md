@@ -47,6 +47,27 @@ The local API accepts PDF, PNG, and JPEG files on `POST /api/v1/documents`. It r
 
 The Compose API is bound to localhost and designed for local use. See the [Day 03 ingestion guide](docs/document_ingestion.md) for validation rules, error codes, storage behavior, and recovery details.
 
+## Extract stored invoices
+
+Day 04 reads each PDF page for native text and uses local Tesseract for unusable pages and image invoices. The API stores the original extraction payload, an invoice candidate, and its line items. Apply the migration at revision `20261222_0002` before extracting. Tesseract and English language data are installed in the Docker image.
+
+```powershell
+docker compose up --build --wait
+docker compose exec -T api python -m alembic upgrade head
+docker compose exec -T api python -m alembic current
+docker compose exec -T api tesseract --version
+```
+
+Use `POST /api/v1/documents/{document_id}/extract` to process one document and `GET /api/v1/documents/{document_id}/extraction` to read its latest result and candidate. A failed document requires `?retry=true`. When ready, run the batch manually and evaluate the persisted results against the synthetic manifest.
+
+```powershell
+docker compose exec -T api python -m scripts.generate_fixtures --output-dir /tmp/evaluation-fixtures
+docker compose exec -T api python -m scripts.process_documents --api-url http://127.0.0.1:8000 --status RECEIVED
+docker compose exec -T api python -m scripts.evaluate_extraction --input-dir /tmp/evaluation-fixtures --expected-db invoice_workflow --output-dir /tmp/extraction-report
+```
+
+See the [Day 04 extraction guide](docs/invoice_extraction.md) for configuration, retry behavior, metric definitions, and known limitations.
+
 ## Generate and verify fixtures
 
 ```powershell
