@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.db import check_database
+from app.document_routes import router as document_router
 
 APP_NAME = "Intelligent Invoice Processing & Business Workflow Automation Platform"
 APP_VERSION = "0.1.0"
@@ -16,12 +17,14 @@ app = FastAPI(
     title=APP_NAME,
     version=APP_VERSION,
     summary="Backend API for invoice processing and approval workflows",
-    description="Day 01 provides service metadata, API liveness, and PostgreSQL readiness checks.",
+    description="Local invoice document ingestion, retrieval, and service health checks.",
     openapi_tags=[
         {"name": "Service", "description": "Service identity and version."},
         {"name": "Health", "description": "API liveness and database readiness."},
+        {"name": "Documents", "description": "Upload, list, and download original invoice files."},
     ],
 )
+app.include_router(document_router)
 
 
 @app.get("/", tags=["Service"], summary="Get application metadata")

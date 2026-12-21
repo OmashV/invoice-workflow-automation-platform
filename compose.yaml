@@ -7,6 +7,14 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      DOCUMENT_STORAGE_ROOT: ${DOCUMENT_STORAGE_ROOT:-/var/lib/invoice-platform/documents}
+      DOCUMENT_MAX_FILE_BYTES: ${DOCUMENT_MAX_FILE_BYTES:-20971520}
+      DOCUMENT_MAX_PDF_PAGES: ${DOCUMENT_MAX_PDF_PAGES:-25}
+      DOCUMENT_MAX_IMAGE_PIXELS: ${DOCUMENT_MAX_IMAGE_PIXELS:-25000000}
+    volumes:
+      - type: volume
+        source: invoice_documents
+        target: /var/lib/invoice-platform
     ports:
       - "127.0.0.1:8001:8000"
     depends_on:
@@ -29,3 +37,4 @@ services:
 
 volumes:
   postgres16_data:
+  invoice_documents:

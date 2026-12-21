@@ -10,9 +10,9 @@ Finance teams often retype invoice details, chase approvals across email, and re
 
 ## Technology stack
 
-The project uses Python 3.12 in a Linux container, FastAPI, Uvicorn, PostgreSQL 16, SQLAlchemy 2.x, Psycopg 3, Pydantic Settings, Pytest, and Docker Compose. Day 02 adds Alembic migrations and uses ReportLab, Pillow, pypdf, and pypdfium2 for invoice fixture generation and verification.
+The project uses Python 3.12 in a Linux container, FastAPI, Uvicorn, PostgreSQL 16, SQLAlchemy 2.x, Psycopg 3, Pydantic Settings, Pytest, and Docker Compose. It uses Alembic for migrations, ReportLab, Pillow, pypdf, and pypdfium2 for synthetic fixtures, and HTTPX for the fixture upload command.
 
-## Local startup and Day 02 database setup
+## Local startup and database setup
 
 Start Docker Desktop in Linux container mode. Open this repository in Cursor and run the following in its PowerShell terminal.
 
@@ -32,7 +32,20 @@ docker compose exec api python -m pytest -q
 
 Open the [interactive API docs](http://127.0.0.1:8001/docs) in your browser. `.env.example` contains local development placeholders. Keep `.env` local and review changes in GitHub Desktop before committing. Use `docker compose stop` to stop the local services and retain their data.
 
-The seed adds eight fictional vendors and leaves existing records in place. Repeating the command inserts zero additional vendors. Invoice fixtures are generated into the filesystem for Day 02. Ingestion and database insertion of invoice records begin on Day 03.
+The seed adds eight fictional vendors and leaves existing records in place. Repeating the command inserts zero additional vendors. Day 03 uses the existing Alembic revision and records original documents and upload events.
+
+## Ingest and retrieve documents
+
+The local API accepts PDF, PNG, and JPEG files on `POST /api/v1/documents`. It returns HTTP 201 for a new file and HTTP 200 when the same bytes already belong to a document. The `invoice_documents` volume persists originals under `/var/lib/invoice-platform/documents` by default. Upload limits and the storage root are configurable through `.env`.
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/v1/documents` | Upload one multipart field named `file` |
+| `GET` | `/api/v1/documents` | List documents with `limit`, `offset`, and optional `status` |
+| `GET` | `/api/v1/documents/{document_id}` | Read metadata |
+| `GET` | `/api/v1/documents/{document_id}/file` | Download the original attachment |
+
+The Compose API is bound to localhost and designed for local use. See the [Day 03 ingestion guide](docs/document_ingestion.md) for validation rules, error codes, storage behavior, and recovery details.
 
 ## Generate and verify fixtures
 
@@ -45,9 +58,16 @@ docker compose exec api python -m scripts.verify_fixtures --input-dir /tmp/invoi
 
 The dataset has 50 invoices and 46 unique file hashes across text PDFs, scanned PDFs, PNGs, and JPEGs. Each run also writes the ground-truth manifest and summary. See [Synthetic invoice dataset](docs/synthetic_dataset.md) for the case counts, split, and rounding rules.
 
+When ready to populate the development document store, run the batch manually. The expected counts below are for a fresh document store. A second full run against the same store expects 0 new documents and 50 duplicates.
+
+```powershell
+docker compose exec -T api python -m scripts.upload_fixtures --input-dir /tmp/invoice-fixtures --api-url http://127.0.0.1:8000 --expected-created 46 --expected-duplicates 4
+docker compose exec -T api python -m scripts.verify_storage --expected-db invoice_workflow
+```
+
 ## Run the PostgreSQL integration tests
 
-Create `invoice_workflow_test` if needed, then opt in to the complete suite. `INVOICE_TEST_DATABASE` supplies the test name, and the suite overrides `POSTGRES_DB` with that value. Before migration or test inserts, it checks the connected database name. Every run uses a fresh schema inside a rolled-back transaction.
+Create `invoice_workflow_test` if needed, then opt in to the complete suite. `INVOICE_TEST_DATABASE` supplies the test name, and the suite overrides `POSTGRES_DB` with that value. Before migration or test inserts, it checks the connected database name. Day 02 schema tests roll back their transaction. Day 03 integration tests commit in a schema created for each test, drop that schema on teardown, and store bytes in Pytest temporary directories.
 
 ```powershell
 @'
@@ -59,7 +79,7 @@ WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'invoice_workflow_test
 docker compose exec -e INVOICE_TEST_DATABASE=invoice_workflow_test api python -m pytest -q
 ```
 
-Running `python -m pytest -q` without the test database variable runs the Day 01 and fixture tests and skips PostgreSQL integration tests.
+Running `python -m pytest -q` without the test database variable runs the health, fixture, and database-independent ingestion tests and skips PostgreSQL integration tests.
 
 ## Current status
 
@@ -69,6 +89,6 @@ Running `python -m pytest -q` without the test database variable runs the Day 01
 | `GET /health/live` | Returns HTTP 200 when the API can respond. |
 | `GET /health` | Runs `SELECT 1` and returns HTTP 200 on success or HTTP 503 when PostgreSQL is unavailable. |
 
-The PostgreSQL data directory uses a named volume. Day 02 adds the eight invoice workflow tables while preserving the Day 01 service and health endpoints.
+PostgreSQL and original documents use separate named volumes.
 
 See the [database design](docs/database_design.md), [architecture](docs/architecture.md), and [project scope](docs/project_scope.md) for details.

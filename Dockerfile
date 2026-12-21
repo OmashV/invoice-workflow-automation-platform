@@ -9,6 +9,7 @@ COPY requirements.txt requirements-dev.txt ./
 RUN python -m pip install --no-cache-dir -r requirements-dev.txt \
     && groupadd --gid 10001 app \
     && useradd --uid 10001 --gid app --no-create-home app \
+    && install -d -o app -g app -m 0750 /var/lib/invoice-platform /var/lib/invoice-platform/documents \
     && chown app:app /app
 
 COPY app ./app
