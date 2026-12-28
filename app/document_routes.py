@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
@@ -19,10 +20,12 @@ from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.requests import ClientDisconnect
 
 from app import document_repository
+from app.automation_context import EXECUTION_HEADER, EXECUTION_PATTERN, AutomationActionResult, ExecutionId, execution_metadata
 from app.config import Settings
 from app.db import get_engine
 from app.document_errors import DocumentError, StorageIntegrityError
 from app.document_ingestion import ingest_document
+from app.document_preview import preview_pdf
 from app.document_schemas import DocumentMetadata, DocumentPage, ErrorDetails, ErrorResponse, UploadResult
 from app.document_storage import DocumentStorage
 from app.extraction_schemas import ExtractionDetails, ExtractionResult
@@ -64,7 +67,9 @@ class DocumentRoute(APIRoute):
             except ValidationError:
                 problem = DocumentError(500, "DOCUMENT_SERVICE_ERROR", "The document service could not complete the request.")
                 event = "document_service_failure"
-            logger.warning(json.dumps({"event": event, "code": problem.code, "method": request.method}))
+            execution_id = request.headers.get(EXECUTION_HEADER, "")
+            metadata = execution_metadata(execution_id) if re.fullmatch(EXECUTION_PATTERN, execution_id) else {}
+            logger.warning(json.dumps({"event": event, "code": problem.code, "method": request.method, **metadata}))
             content = ErrorResponse(error=ErrorDetails(code=problem.code, message=problem.message))
             return JSONResponse(status_code=problem.status_code, content=content.model_dump())
 
@@ -159,9 +164,10 @@ def documents(
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
     status: DocumentStatus | None = None,
+    q: Annotated[str | None, Query(min_length=1, max_length=160)] = None,
 ) -> DocumentPage:
     with Session(get_engine()) as session:
-        items = document_repository.list_documents(session, limit=limit, offset=offset, status=status)
+        items = document_repository.list_documents(session, limit=limit, offset=offset, status=status, search=q)
         return DocumentPage(items=[DocumentMetadata.model_validate(item) for item in items], limit=limit, offset=offset)
 
 
@@ -179,13 +185,29 @@ def document(document_id: UUID) -> DocumentMetadata:
 
 
 @router.post("/{document_id}/extract", responses={**READ_ERRORS, 409: {"model": ErrorResponse}})
-def extract_document(document_id: UUID, retry: bool = False) -> ExtractionResult:
-    return process_document(document_id, retry=retry, settings=Settings())
+def extract_document(document_id: UUID, retry: bool = False, execution_id: ExecutionId = None) -> ExtractionResult | AutomationActionResult:
+    result = process_document(document_id, retry=retry, settings=Settings(), execution_id=execution_id)
+    return AutomationActionResult(document_id=document_id, status=result.status) if execution_id else result
 
 
 @router.get("/{document_id}/extraction", responses=READ_ERRORS)
 def document_extraction(document_id: UUID) -> ExtractionDetails:
     return read_extraction(document_id)
+
+
+@router.get("/{document_id}/preview", response_class=Response, responses={
+    200: {"description": "Single PDF preview page", "content": {"image/png": {"schema": {"type": "string", "format": "binary"}}}},
+    415: {"model": ErrorResponse}, **READ_ERRORS,
+})
+def document_preview(document_id: UUID, page: Annotated[int, Query(ge=1)] = 1) -> Response:
+    settings = Settings()
+    with Session(get_engine()) as session:
+        row = require_document(session, document_id)
+        if row.mime_type != "application/pdf":
+            raise DocumentError(415, "PREVIEW_PDF_REQUIRED", "This preview endpoint renders PDF pages only.")
+        path = DocumentStorage(settings.document_storage_root).verify_file(row.storage_key, row.file_size_bytes, row.sha256)
+    content, page_count = preview_pdf(path, page, settings.document_max_pdf_pages)
+    return Response(content, media_type="image/png", headers={"X-Document-Pages": str(page_count), "Cache-Control": "no-store"})
 
 
 @router.get(

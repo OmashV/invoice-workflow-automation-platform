@@ -18,7 +18,7 @@ from scripts.seed_vendors import seed_vendors
 from scripts.vendor_master import load_vendors, normalize_name
 
 TEST_DB = "invoice_workflow_test"
-REVISION = "20261228_0004"
+REVISION = "20261228_0005"
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 EXPECTED_FOREIGN_KEYS = {
     "vendors": set(),
@@ -30,6 +30,7 @@ EXPECTED_FOREIGN_KEYS = {
     "approval_decisions": {("document_id", "documents")},
     "approval_requests": {("document_id", "documents"), ("vendor_id", "vendors")},
     "audit_events": {("document_id", "documents")},
+    "notifications": {("document_id", "documents"), ("source_event_id", "audit_events")},
 }
 
 

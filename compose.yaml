@@ -19,6 +19,13 @@ services:
       VALIDATION_CURRENCY: ${VALIDATION_CURRENCY:-LKR}
       VALIDATION_MONETARY_TOLERANCE: ${VALIDATION_MONETARY_TOLERANCE:-0.01}
       VALIDATION_OCR_CONFIDENCE_THRESHOLD: ${VALIDATION_OCR_CONFIDENCE_THRESHOLD:-0.85}
+      AUTOMATION_BATCH_SIZE: ${AUTOMATION_BATCH_SIZE:-10}
+      AUTOMATION_RETRY_LIMIT: ${AUTOMATION_RETRY_LIMIT:-2}
+      AUTOMATION_RETRY_DELAY_SECONDS: ${AUTOMATION_RETRY_DELAY_SECONDS:-60}
+      AUTOMATION_STALE_PROCESSING_SECONDS: ${AUTOMATION_STALE_PROCESSING_SECONDS:-1800}
+      NOTIFICATION_MAX_ATTEMPTS: ${NOTIFICATION_MAX_ATTEMPTS:-3}
+      NOTIFICATION_RETRY_DELAY_SECONDS: ${NOTIFICATION_RETRY_DELAY_SECONDS:-60}
+      NOTIFICATION_SMTP_TIMEOUT_SECONDS: ${NOTIFICATION_SMTP_TIMEOUT_SECONDS:-5}
     volumes:
       - type: volume
         source: invoice_documents
@@ -43,6 +50,74 @@ services:
       timeout: 3s
       retries: 10
 
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:3.7.6
+    environment:
+      DB_TYPE: sqlite
+      GENERIC_TIMEZONE: Asia/Colombo
+      TZ: Asia/Colombo
+      N8N_HOST: localhost
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: http
+      N8N_WEBHOOK_URL: http://localhost:5678/
+      N8N_SECURE_COOKIE: "false"
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+      N8N_SSRF_PROTECTION_ENABLED: "true"
+      N8N_SSRF_ALLOWED_HOSTNAMES: api
+      N8N_CONCURRENCY_PRODUCTION_LIMIT: "2"
+      EXECUTIONS_DATA_SAVE_ON_ERROR: all
+      EXECUTIONS_DATA_SAVE_ON_SUCCESS: all
+      EXECUTIONS_DATA_SAVE_MANUAL_EXECUTIONS: "true"
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "168"
+    ports:
+      - "127.0.0.1:5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5678/healthz/readiness').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 4s
+      start_period: 30s
+      retries: 8
+    depends_on:
+      api:
+        condition: service_healthy
+
+  streamlit:
+    build: ./dashboard
+    environment:
+      INVOICE_API_URL: http://api:8000
+      MAILPIT_INBOX_URL: http://localhost:8025
+    ports:
+      - "127.0.0.1:8501:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8501/_stcore/health', timeout=2).close()"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    environment:
+      MP_DATABASE: /data/mailpit.db
+      MP_DISABLE_VERSION_CHECK: "true"
+      MP_MAX_MESSAGES: "0"
+      MP_SMTP_DISABLE_RDNS: "true"
+      MP_SMTP_ALLOWED_RECIPIENTS: '^(review|approvals|finance|operations)@example\.invalid$$'
+    ports:
+      - "127.0.0.1:8025:8025"
+    volumes:
+      - mailpit_data:/data
+
 volumes:
   postgres16_data:
   invoice_documents:
+  n8n_data:
+  mailpit_data:

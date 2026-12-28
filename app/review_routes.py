@@ -6,11 +6,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.approval_service import approval_history, decide_approval, submit_for_approval
+from app.automation_context import AUTOMATION_ACTOR, AutomationActionResult, ExecutionId
 from app.config import Settings
 from app.db import get_engine
 from app.document_routes import READ_ERRORS, DocumentRoute
+from app.document_errors import DocumentError
 from app.document_schemas import DocumentMetadata, ErrorResponse
 from app.models import Document, DocumentStatus, ValidationIssue
+from app.invoice_normalization import normalize_name
 from app.review_schemas import (
     ApprovalHistory, DuplicateResolution, DuplicateResult, MakeDecision, ReviewDetails, ReviewPatch, ReviewQueuePage,
     SubmitApproval,
@@ -65,13 +68,16 @@ def mark_canonical(document_id: UUID, payload: DuplicateResolution) -> Duplicate
 
 
 @router.post("/documents/{document_id}/submit-for-approval", responses=WRITE_ERRORS)
-def submit_reviewed_invoice(document_id: UUID, payload: SubmitApproval) -> ApprovalHistory:
+def submit_reviewed_invoice(document_id: UUID, payload: SubmitApproval, execution_id: ExecutionId = None) -> ApprovalHistory | AutomationActionResult:
     with Session(get_engine()) as session, session.begin():
-        return submit_for_approval(session, document_id, payload, Settings())
+        result = submit_for_approval(session, document_id, payload, Settings(), execution_id=execution_id)
+        return AutomationActionResult(document_id=document_id, status=result.status) if execution_id else result
 
 
 @router.post("/documents/{document_id}/decision", responses=WRITE_ERRORS)
-def record_decision(document_id: UUID, payload: MakeDecision) -> ApprovalHistory:
+def record_decision(document_id: UUID, payload: MakeDecision, execution_id: ExecutionId = None) -> ApprovalHistory:
+    if execution_id or normalize_name(payload.approver) == AUTOMATION_ACTOR:
+        raise DocumentError(409, "AUTOMATION_DECISION_FORBIDDEN", "Automation can submit invoices only. Final decisions require a human approver.")
     with Session(get_engine()) as session, session.begin():
         return decide_approval(session, document_id, payload, Settings())
 

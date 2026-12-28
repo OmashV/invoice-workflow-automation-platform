@@ -1,0 +1,408 @@
+{
+  "id": "invoiceNotifyD08",
+  "name": "Invoice Notifications - Day 08",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Every Minute",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "id": "a8152fcb-cf23-57bf-8640-901260c6dec5",
+      "position": [
+        0,
+        -180
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Run Manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "id": "9313b0af-847a-5a00-9b4f-82ab2fa779fb",
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Invoice Notifications Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "id": "a0e2926f-1394-5c30-b72f-83f7041ffdad",
+      "position": [
+        0,
+        180
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "invoice-notifications",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "c721d2e0-6fd5-4273-8dbc-546c9f0ab99b"
+    },
+    {
+      "name": "Return Webhook Summary",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "id": "a8f4ef64-6413-55f2-ada8-a6ae6cb76133",
+      "position": [
+        1610,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "name": "Materialize Committed Events",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "43d584d3-f4c9-5d84-9bb6-18f9c855d316",
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8000/api/v1/notifications/materialize?limit=100",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Automation-Execution-Id",
+              "value": "={{ String($execution.id) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Materialize Committed Events Succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "id": "729cddd0-080e-552f-9213-2c1356bdc88d",
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "918d6def-3018-50a3-b893-cc1ddb34b743",
+              "leftValue": "={{ Number($json.statusCode ?? 0) >= 200 && Number($json.statusCode ?? 0) < 300 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Dispatch Due Notifications",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "23d4d6e0-e753-522e-81e2-5a94d58158eb",
+      "position": [
+        900,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8000/api/v1/notifications/dispatch?limit=25",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Automation-Execution-Id",
+              "value": "={{ String($execution.id) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 240000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Dispatch Due Notifications Succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "id": "7610a936-8ba2-5c6a-a801-8fe4a5cd800a",
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "55119263-ecb3-56d1-8712-b19ee6ac6835",
+              "leftValue": "={{ Number($json.statusCode ?? 0) >= 200 && Number($json.statusCode ?? 0) < 300 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Notification API Failed",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "id": "6eb4ce78-f305-52d4-bcc4-c9f20f17fc14",
+      "position": [
+        1140,
+        210
+      ],
+      "parameters": {
+        "errorMessage": "={{ $json.body?.error?.code ?? 'NOTIFICATION_API_UNAVAILABLE' }}"
+      }
+    },
+    {
+      "name": "Execution Summary",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "id": "0b18e1b4-96eb-563c-a329-3f9a584a0a66",
+      "position": [
+        1380,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "eea089c2-a877-5006-a288-ce30666e923a",
+              "name": "execution_id",
+              "value": "={{ String($execution.id) }}",
+              "type": "string"
+            },
+            {
+              "id": "d30151c9-4548-5c92-9f2e-59c28bca2fb6",
+              "name": "outcome",
+              "value": "={{ ($json.body.retry || $json.body.failed || $json.body.claim_lost) ? 'follow_up' : 'completed' }}",
+              "type": "string"
+            },
+            {
+              "id": "10d9f6e7-6b2a-5429-91a3-3e51e81c6c30",
+              "name": "materialized",
+              "value": "={{ $('Materialize Committed Events').first().json.body.created }}",
+              "type": "number"
+            },
+            {
+              "id": "2294ae6b-c514-5dcc-9b84-d677716f33ea",
+              "name": "attempted",
+              "value": "={{ $json.body.attempted }}",
+              "type": "number"
+            },
+            {
+              "id": "753a876f-0345-5b95-aea9-164a9097417d",
+              "name": "sent",
+              "value": "={{ $json.body.sent }}",
+              "type": "number"
+            },
+            {
+              "id": "5d923cfb-b67e-5591-bdd3-6f669e4f6b3d",
+              "name": "retry",
+              "value": "={{ $json.body.retry }}",
+              "type": "number"
+            },
+            {
+              "id": "656a6a62-9127-55a3-8d7f-487f9e412113",
+              "name": "failed",
+              "value": "={{ $json.body.failed }}",
+              "type": "number"
+            },
+            {
+              "id": "9ace5cfa-0823-5fbd-8fef-436d61ba0042",
+              "name": "recovered",
+              "value": "={{ $json.body.recovered }}",
+              "type": "number"
+            },
+            {
+              "id": "5de24d87-9b4a-53d7-af1f-68973c8e4ba5",
+              "name": "claim_lost",
+              "value": "={{ $json.body.claim_lost }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Materialize Committed Events": {
+      "main": [
+        [
+          {
+            "node": "Materialize Committed Events Succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Materialize Committed Events Succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Dispatch Due Notifications",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notification API Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch Due Notifications": {
+      "main": [
+        [
+          {
+            "node": "Dispatch Due Notifications Succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch Due Notifications Succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Execution Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notification API Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice Notifications Webhook": {
+      "main": [
+        [
+          {
+            "node": "Materialize Committed Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Minute": {
+      "main": [
+        [
+          {
+            "node": "Materialize Committed Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Manually": {
+      "main": [
+        [
+          {
+            "node": "Materialize Committed Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execution Summary": {
+      "main": [
+        [
+          {
+            "node": "Return Webhook Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Colombo"
+  },
+  "pinData": {},
+  "tags": []
+}

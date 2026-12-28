@@ -4,10 +4,12 @@ from decimal import Decimal
 from time import perf_counter
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.automation_context import AUTOMATION_ACTOR, execution_metadata
+from app.automation_policy import can_retry_extraction
 from app.config import Settings
 from app.db import get_engine
 from app.document_errors import DocumentError, StorageIntegrityError
@@ -20,7 +22,7 @@ from app.invoice_parser import parse_invoice
 from app.models import AuditEvent, Document, DocumentStatus, ExtractionAttempt, Invoice, InvoiceLineItem
 from app.ocr import PageFailure
 from app.text_extraction import extract_pages
-from app.workflow_lock import lock_workflow
+from app.workflow_lock import lock_workflow, try_extraction_lease
 
 
 @dataclass(frozen=True)
@@ -31,6 +33,7 @@ class Claim:
     storage_key: str
     file_size_bytes: int
     sha256: str
+    execution_id: str | None
 
 
 def latest_attempt(session: Session, document_id: UUID) -> ExtractionAttempt | None:
@@ -55,34 +58,35 @@ def result_for(document: Document, attempt: ExtractionAttempt) -> ExtractionResu
     )
 
 
-def audit(session: Session, document_id: UUID, attempt_id: UUID, event: str, **details) -> None:
+def audit(session: Session, document_id: UUID, attempt_id: UUID, event: str, *, execution_id: str | None = None, **details) -> None:
     session.add(AuditEvent(
-        document_id=document_id, actor="local-extraction", event_type=event,
-        event_metadata={"extraction_attempt_id": str(attempt_id), **details},
+        document_id=document_id, actor=AUTOMATION_ACTOR if execution_id else "local-extraction", event_type=event,
+        event_metadata={"extraction_attempt_id": str(attempt_id), **execution_metadata(execution_id), **details},
     ))
 
 
-def claim_document(document_id: UUID, retry: bool) -> Claim | ExtractionResult:
-    states = [DocumentStatus.RECEIVED]
-    if retry:
-        states.append(DocumentStatus.FAILED)
+def claim_document(document_id: UUID, retry: bool, settings: Settings, execution_id: str | None) -> Claim | ExtractionResult:
     with Session(get_engine()) as session, session.begin():
-        document = session.scalar(update(Document).where(
-            Document.id == document_id, Document.status.in_(states),
-        ).values(status=DocumentStatus.PROCESSING).returning(Document))
-        if document is not None:
+        document = session.get(Document, document_id, with_for_update=True)
+        if document is None:
+            raise DocumentError(404, "DOCUMENT_NOT_FOUND", "The document was not found.")
+        if document.status == DocumentStatus.RECEIVED or (retry and document.status == DocumentStatus.FAILED):
             if invoice_for(session, document_id) is not None:
                 raise DocumentError(409, "EXISTING_CANDIDATE", "The document already has an invoice candidate.")
+            previous = latest_attempt(session, document_id) if document.status == DocumentStatus.FAILED else None
+            if document.status == DocumentStatus.FAILED and execution_id and not can_retry_extraction(session, document_id, previous, settings):
+                raise DocumentError(409, "AUTOMATION_RETRY_NOT_ELIGIBLE", "The document is not eligible for an automated extraction retry.")
+            document.status = DocumentStatus.PROCESSING
             attempt = ExtractionAttempt(document_id=document_id, method="unavailable")
             session.add(attempt)
             session.flush()
-            audit(session, document_id, attempt.id, "EXTRACTION_STARTED")
+            audit(session, document_id, attempt.id, "EXTRACTION_STARTED", execution_id=execution_id)
+            if previous is not None:
+                audit(session, document_id, attempt.id, "EXTRACTION_RETRIED", execution_id=execution_id,
+                      previous_attempt_id=str(previous.id), previous_error_code=previous.execution_metadata.get("error_code"))
             return Claim(document_id, attempt.id, document.mime_type, document.storage_key,
-                         document.file_size_bytes, document.sha256)
+                         document.file_size_bytes, document.sha256, execution_id)
 
-        document = session.get(Document, document_id)
-        if document is None:
-            raise DocumentError(404, "DOCUMENT_NOT_FOUND", "The document was not found.")
         if document.status == DocumentStatus.EXTRACTED:
             attempt = latest_attempt(session, document_id)
             if attempt is not None and attempt.completed_at is not None and not attempt.execution_metadata.get("error_code"):
@@ -144,7 +148,7 @@ def finish_attempt(
         attempt.structured_output = payload.model_dump(mode="json")
         audit(
             session, document.id, attempt.id, "EXTRACTION_FAILED" if error_code else "EXTRACTION_COMPLETED",
-            method=attempt.method, duration_ms=duration_ms, error_code=error_code,
+            execution_id=claim.execution_id, method=attempt.method, duration_ms=duration_ms, error_code=error_code,
         )
         return result_for(document, attempt)
 
@@ -157,11 +161,18 @@ def error_response(code: str) -> DocumentError:
     return DocumentError(422, code, "Extraction could not produce usable document text.")
 
 
-def process_document(document_id: UUID, *, retry: bool, settings: Settings) -> ExtractionResult:
-    claim = claim_document(document_id, retry)
-    if isinstance(claim, ExtractionResult):
-        return claim
+def process_document(document_id: UUID, *, retry: bool, settings: Settings, execution_id: str | None = None) -> ExtractionResult:
+    # Keep the lease for the whole OCR run while the actual claim commits on a separate connection.
+    with get_engine().begin() as lease:
+        if not try_extraction_lease(lease, document_id):
+            raise DocumentError(409, "EXTRACTION_IN_PROGRESS", "The document is already being processed.")
+        claim = claim_document(document_id, retry, settings, execution_id)
+        if isinstance(claim, ExtractionResult):
+            return claim
+        return execute_claim(claim, settings)
 
+
+def execute_claim(claim: Claim, settings: Settings) -> ExtractionResult:
     start = perf_counter()
     raw_text = None
     payload = ExtractionPayload()
@@ -175,7 +186,8 @@ def process_document(document_id: UUID, *, retry: bool, settings: Settings) -> E
         payload = parse_invoice(pages)
         if not any(page.metadata.usable for page in pages):
             page_errors = [page.metadata.error_code for page in pages]
-            error_code = "OCR_TIMEOUT" if "OCR_TIMEOUT" in page_errors else next(filter(None, page_errors), "NO_USABLE_TEXT")
+            error_code = next((code for code in ("OCR_TIMEOUT", "OCR_ERROR") if code in page_errors), None)
+            error_code = error_code or next(filter(None, page_errors), "NO_USABLE_TEXT")
     except (OSError, StorageIntegrityError):
         error_code = "SOURCE_UNAVAILABLE"
     except PageFailure as error:

@@ -5,8 +5,11 @@ from fastapi import FastAPI, Response, status
 from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.automation_routes import router as automation_router
 from app.db import check_database
 from app.document_routes import router as document_router
+from app.notification_routes import router as notification_router
+from app.portal_routes import router as portal_router
 from app.review_routes import router as review_router
 from app.validation_routes import router as validation_router
 
@@ -26,11 +29,15 @@ app = FastAPI(
         {"name": "Documents", "description": "Upload, list, and download original invoice files."},
         {"name": "Validation", "description": "Validate extracted invoices and review findings."},
         {"name": "Review and approval", "description": "Correct, resolve and decide invoices in the synthetic workflow."},
+        {"name": "Automation", "description": "Retrieve bounded work and handle workflow execution outcomes."},
     ],
 )
 app.include_router(document_router)
 app.include_router(validation_router)
 app.include_router(review_router)
+app.include_router(automation_router)
+app.include_router(notification_router)
+app.include_router(portal_router)
 
 
 @app.get("/", tags=["Service"], summary="Get application metadata")

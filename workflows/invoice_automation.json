@@ -1,0 +1,1327 @@
+{
+  "id": "invoiceAutoDay07",
+  "name": "Invoice Automation - Day 07",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -180
+      ],
+      "id": "774018e4-95c6-58c2-8b0e-03a989127bdf",
+      "name": "Every Minute"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "3d4f8f22-57cc-5801-a2ab-8ce0cb1ae5c6",
+      "name": "Run Manually"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "invoice-automation",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        180
+      ],
+      "id": "5ac9fffc-6016-5d45-84c9-95a3a895da0a",
+      "name": "Invoice Automation Webhook",
+      "webhookId": "3cb12e4b-6322-4596-a840-e3cd1f846944"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({accepted: true, execution_id: String($execution.id)}) }}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        230,
+        180
+      ],
+      "id": "ae1226a7-06fe-59ff-a04b-581fa44e0d22",
+      "name": "Acknowledge Webhook"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://api:8000/api/v1/automation/work",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Automation-Execution-Id",
+              "value": "={{ String($execution.id) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": false,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body?.document_ids !== undefined ? {document_ids: $json.body.document_ids} : {}) }}"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        470,
+        0
+      ],
+      "id": "4e1cbd3b-ae25-56ec-bc75-83f133c7c8ff",
+      "name": "Select Bounded Work",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fc328432-f5a5-5a99-a8b6-b898e4ad4d77",
+              "leftValue": "={{ Array.isArray($json.items) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        680,
+        0
+      ],
+      "id": "20b11452-0f63-513c-9b4e-f1202c27508c",
+      "name": "Work Request Succeeded?"
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ $json.error?.code ?? 'AUTOMATION_WORK_UNAVAILABLE' }}"
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        910,
+        250
+      ],
+      "id": "a685031d-aae2-59f1-ba22-193d52a47d23",
+      "name": "Work Retrieval Failed"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9ad1baaa-d382-585e-860c-fa3569c14840",
+              "leftValue": "={{ $json.items.length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        910,
+        0
+      ],
+      "id": "4082d7e8-edf7-5072-96f6-2a47b36b8ddd",
+      "name": "Any Documents?"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ab9fbe66-ac9a-5b86-a1ab-f06f2262689d",
+              "name": "execution_id",
+              "value": "={{ String($execution.id) }}",
+              "type": "string"
+            },
+            {
+              "id": "231bba93-8768-5b5f-a38b-00939289a29a",
+              "name": "outcome",
+              "value": "no_work",
+              "type": "string"
+            },
+            {
+              "id": "7c0d3940-6039-563a-a080-31d3b3b7bfd2",
+              "name": "selected",
+              "value": 0,
+              "type": "number"
+            },
+            {
+              "id": "679a5fc6-6432-579f-a49d-353380ba86a9",
+              "name": "recovered",
+              "value": "={{ $json.recovered }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1130,
+        250
+      ],
+      "id": "0ee450bd-f25b-5895-a6d3-e5e20d007af0",
+      "name": "No Work Summary"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "items",
+        "options": {
+          "destinationFieldName": "work"
+        }
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        1130,
+        0
+      ],
+      "id": "b70b84ef-70cc-5b72-a50b-c0ed3cf9e0f4",
+      "name": "Split Work Items"
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1360,
+        0
+      ],
+      "id": "36a8a6fe-00e4-5444-b054-5dee4baa2669",
+      "name": "Process Documents Sequentially"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'http://api:8000/api/v1/automation/documents/' + $('Process Documents Sequentially').item.json.work.document_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Automation-Execution-Id",
+              "value": "={{ String($execution.id) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": false,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1600,
+        160
+      ],
+      "id": "99771866-e130-5c3e-b1af-8a497a7eb18c",
+      "name": "Refresh Before Extraction",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8ab45968-3fe1-561d-9bba-7a3083ac34bf",
+              "leftValue": "={{ $json.action === 'extract' || $json.action === 'retry_extraction' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1800,
+        160
+      ],
+      "id": "6a3e523c-22f0-5de5-a2c3-63b2bac4974e",
+      "name": "Extraction Needed?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://api:8000/api/v1/documents/' + $json.document_id + '/extract' + ($json.action === 'retry_extraction' ? '?retry=true' : '') }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Automation-Execution-Id",
+              "value": "={{ String($execution.id) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 900000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2000,
+        80
+      ],
+      "id": "2e0e9861-59c1-5212-af3e-f38fb047e91f",
+      "name": "Extract Invoice",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "22895b91-0867-5876-a7ac-f7e6866e869d",
+              "leftValue": "={{ Number($json.statusCode ?? 0) >= 200 && Number($json.statusCode ?? 0) < 300 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        80
+      ],
+      "id": "663a5290-10c3-5d51-8877-146086f9b988",
+      "name": "Extraction Succeeded?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://api:8000/api/v1/automation/documents/' + $('Refresh Before Extraction').item.json.document_id + '/failed-action' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Automation-Execution-Id",
+              "value": "={{ String($execution.id) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": false,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({expected_status: $('Refresh Before Extraction').item.json.status, revision: $('Refresh Before Extraction').item.json.revision, http_status: Number($json.statusCode ?? 0), error_code: $json.body?.error?.code ?? ($json.statusCode ? 'HTTP_' + $json.statusCode : 'NETWORK_ERROR')}) }}"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2380,
+        380
+      ],
+      "id": "261e6b62-a34a-599e-8aa6-95b9201697a7",
+      "name": "Record Extraction Failure",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'http://api:8000/api/v1/automation/documents/' + $('Process Documents Sequentially').item.json.work.document_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Automation-Execution-Id",
+              "value": "={{ String($execution.id) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": false,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2600,
+        160
+      ],
+      "id": "73d31d19-507c-5796-bffc-76aeb7746dcf",
+      "name": "Refresh Before Validation",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b9f608a4-674a-5f9f-8a10-09f2b62fbd56",
+              "leftValue": "={{ $json.action === 'validate' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2800,
+        160
+      ],
+      "id": "0fa4f6ba-9f9e-57c1-9f01-33b995cdd90a",
+      "name": "Validation Needed?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://api:8000/api/v1/documents/' + $json.document_id + '/validate' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Automation-Execution-Id",
+              "value": "={{ String($execution.id) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3000,
+        80
+      ],
+      "id": "2edbdc18-e8c1-581a-b7da-4b385255c5d9",
+      "name": "Validate Invoice",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "aac92c4f-b8b3-5ff7-8d27-3d6bef964625",
+              "leftValue": "={{ Number($json.statusCode ?? 0) >= 200 && Number($json.statusCode ?? 0) < 300 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3200,
+        80
+      ],
+      "id": "8754ef51-5ee7-52cb-959a-92606d35333f",
+      "name": "Validation Succeeded?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://api:8000/api/v1/automation/documents/' + $('Refresh Before Validation').item.json.document_id + '/failed-action' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Automation-Execution-Id",
+              "value": "={{ String($execution.id) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": false,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({expected_status: $('Refresh Before Validation').item.json.status, revision: $('Refresh Before Validation').item.json.revision, http_status: Number($json.statusCode ?? 0), error_code: $json.body?.error?.code ?? ($json.statusCode ? 'HTTP_' + $json.statusCode : 'NETWORK_ERROR')}) }}"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3380,
+        380
+      ],
+      "id": "4daf40b2-eac3-5dfa-a0fc-27294813a19d",
+      "name": "Record Validation Failure",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'http://api:8000/api/v1/automation/documents/' + $('Process Documents Sequentially').item.json.work.document_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Automation-Execution-Id",
+              "value": "={{ String($execution.id) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": false,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3600,
+        160
+      ],
+      "id": "4df3cfa0-da18-50dc-9f8c-cc5fcdbcbc3c",
+      "name": "Refresh Before Submission",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "12886949-4abf-5882-9d81-f6e44fabb896",
+              "leftValue": "={{ $json.action === 'submit' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3800,
+        160
+      ],
+      "id": "9a02af7a-fd3c-5807-a03f-6373e6cccaed",
+      "name": "Submission Needed?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://api:8000/api/v1/documents/' + $json.document_id + '/submit-for-approval' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Automation-Execution-Id",
+              "value": "={{ String($execution.id) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"submitter\":\"n8n-invoice-automation\"}"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4000,
+        80
+      ],
+      "id": "aae58e92-b5ac-5fa5-8815-e735c5de472d",
+      "name": "Submit for Human Approval",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "52133c85-c042-51b9-a17a-6023b3dcef88",
+              "leftValue": "={{ Number($json.statusCode ?? 0) >= 200 && Number($json.statusCode ?? 0) < 300 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4200,
+        80
+      ],
+      "id": "08c14728-8ba0-530d-98d1-b8b4ba87bf92",
+      "name": "Submission Succeeded?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://api:8000/api/v1/automation/documents/' + $('Refresh Before Submission').item.json.document_id + '/failed-action' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Automation-Execution-Id",
+              "value": "={{ String($execution.id) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": false,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({expected_status: $('Refresh Before Submission').item.json.status, revision: $('Refresh Before Submission').item.json.revision, http_status: Number($json.statusCode ?? 0), error_code: $json.body?.error?.code ?? ($json.statusCode ? 'HTTP_' + $json.statusCode : 'NETWORK_ERROR')}) }}"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4380,
+        380
+      ],
+      "id": "2bde3fab-6952-5e35-a40e-4fdffd699103",
+      "name": "Record Submission Failure",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'http://api:8000/api/v1/automation/documents/' + $('Process Documents Sequentially').item.json.work.document_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Automation-Execution-Id",
+              "value": "={{ String($execution.id) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": false,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4560,
+        160
+      ],
+      "id": "fe9ff646-5ca5-5a7e-ab08-0f45c2b76839",
+      "name": "Read Final Status",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "9d9996f2-229b-5f71-ab40-3c28c48144b6",
+              "name": "document_id",
+              "value": "={{ $json.document_id ?? $('Process Documents Sequentially').item.json.work.document_id }}",
+              "type": "string"
+            },
+            {
+              "id": "065c0c65-a428-579c-a077-72a8c95a06c7",
+              "name": "status",
+              "value": "={{ $json.status ?? 'UNKNOWN' }}",
+              "type": "string"
+            },
+            {
+              "id": "c725f7ea-3bd0-53ae-bafc-1acab006d950",
+              "name": "remaining_action",
+              "value": "={{ $json.action ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f989da69-eaa1-53cb-83b4-9d372270b231",
+              "name": "events",
+              "value": "={{ ($json.events ?? []).filter(event => event.execution_id === String($execution.id)) }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        4780,
+        160
+      ],
+      "id": "463ca971-ae29-5abf-bd95-6a38c750c68c",
+      "name": "Document Result"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "documents",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        1600,
+        -220
+      ],
+      "id": "b22db97f-2957-5e4f-bbc0-392e931fc002",
+      "name": "Collect Document Results"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c82d6eb6-3e24-503f-87bf-7ee3954b0c1a",
+              "name": "execution_id",
+              "value": "={{ String($execution.id) }}",
+              "type": "string"
+            },
+            {
+              "id": "49b2efc6-06bd-5ab6-b880-0d9a0b9691c3",
+              "name": "outcome",
+              "value": "={{ $json.documents.some(doc => !['PENDING_APPROVAL', 'NEEDS_REVIEW', 'APPROVED', 'REJECTED', 'DUPLICATE'].includes(doc.status)) ? 'follow_up' : 'completed' }}",
+              "type": "string"
+            },
+            {
+              "id": "9e09c3da-de62-59de-9dd8-be9e36699d49",
+              "name": "selected",
+              "value": "={{ $('Select Bounded Work').first().json.items.length }}",
+              "type": "number"
+            },
+            {
+              "id": "6775b9d2-f7ee-5704-9392-ee7594bb0d06",
+              "name": "recovered",
+              "value": "={{ $('Select Bounded Work').first().json.recovered }}",
+              "type": "number"
+            },
+            {
+              "id": "5c9c5f1f-c252-5b32-ae0e-35363a70d472",
+              "name": "by_status",
+              "value": "={{ $json.documents.reduce((counts, doc) => ({...counts, [doc.status]: (counts[doc.status] ?? 0) + 1}), {}) }}",
+              "type": "object"
+            },
+            {
+              "id": "d9d49b12-3757-5b5f-8880-c36629d9f760",
+              "name": "documents",
+              "value": "={{ $json.documents }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1840,
+        -220
+      ],
+      "id": "491bd373-6c56-5872-97bd-72e904785d11",
+      "name": "Execution Summary"
+    }
+  ],
+  "connections": {
+    "Invoice Automation Webhook": {
+      "main": [
+        [
+          {
+            "node": "Acknowledge Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Minute": {
+      "main": [
+        [
+          {
+            "node": "Select Bounded Work",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Manually": {
+      "main": [
+        [
+          {
+            "node": "Select Bounded Work",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Acknowledge Webhook": {
+      "main": [
+        [
+          {
+            "node": "Select Bounded Work",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Bounded Work": {
+      "main": [
+        [
+          {
+            "node": "Work Request Succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Work Request Succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Any Documents?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Work Retrieval Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Documents?": {
+      "main": [
+        [
+          {
+            "node": "Split Work Items",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Work Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Work Items": {
+      "main": [
+        [
+          {
+            "node": "Process Documents Sequentially",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Documents Sequentially": {
+      "main": [
+        [
+          {
+            "node": "Collect Document Results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refresh Before Extraction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refresh Before Extraction": {
+      "main": [
+        [
+          {
+            "node": "Extraction Needed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraction Needed?": {
+      "main": [
+        [
+          {
+            "node": "Extract Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refresh Before Validation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Invoice": {
+      "main": [
+        [
+          {
+            "node": "Extraction Succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraction Succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Refresh Before Validation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record Extraction Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Extraction Failure": {
+      "main": [
+        [
+          {
+            "node": "Read Final Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refresh Before Validation": {
+      "main": [
+        [
+          {
+            "node": "Validation Needed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validation Needed?": {
+      "main": [
+        [
+          {
+            "node": "Validate Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refresh Before Submission",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Invoice": {
+      "main": [
+        [
+          {
+            "node": "Validation Succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validation Succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Refresh Before Submission",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record Validation Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Validation Failure": {
+      "main": [
+        [
+          {
+            "node": "Read Final Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refresh Before Submission": {
+      "main": [
+        [
+          {
+            "node": "Submission Needed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submission Needed?": {
+      "main": [
+        [
+          {
+            "node": "Submit for Human Approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read Final Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit for Human Approval": {
+      "main": [
+        [
+          {
+            "node": "Submission Succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submission Succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Read Final Status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record Submission Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Submission Failure": {
+      "main": [
+        [
+          {
+            "node": "Read Final Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Final Status": {
+      "main": [
+        [
+          {
+            "node": "Document Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Document Result": {
+      "main": [
+        [
+          {
+            "node": "Process Documents Sequentially",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Document Results": {
+      "main": [
+        [
+          {
+            "node": "Execution Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Colombo"
+  },
+  "pinData": {},
+  "tags": []
+}

@@ -99,6 +99,18 @@ Day 06 adds the review queue, audited corrections with automatic revalidation, e
 
 The demo uses simulated finance identities and requires explicit confirmation. The [Day 06 guide](docs/review_and_approval.md) covers the workflow, API payloads, and read-only verification commands.
 
+## Orchestrate with n8n
+
+Day 07 adds self-hosted n8n Community Edition 3.7.6 at `http://localhost:5678`. Sign in with your local n8n owner account, import `workflows/invoice_automation.json`, and publish it from the editor. The workflow runs every minute and also accepts manual and webhook triggers. It extracts, validates, and submits eligible invoices for human approval, including previously validated invoices.
+
+The [Day 07 guide](docs/workflow_automation.md) covers exact import steps, the workflow diagram, retries, pausing, and the repeatable synthetic demo. The n8n volume keeps its own SQLite data and execution history.
+
+## Use the business dashboard and local email inbox
+
+Day 08 adds the Streamlit invoice application at `http://localhost:8501` and the Mailpit inbox at `http://localhost:8025`. Apply migration `20261228_0005` before using the notification outbox. Streamlit provides live invoice overview, uploads, document search, human review, approval, audit history, and notification status through FastAPI.
+
+Import and publish `workflows/invoice_notifications.json` as a second workflow in n8n. It delivers local synthetic notifications from committed audit events. The [dashboard guide](docs/user_interface.md) covers navigation and UI tests. The [notification guide](docs/notification_workflow.md) covers workflow import, retries, the demonstration, and inbox verification.
+
 ## Generate and verify fixtures
 
 ```powershell

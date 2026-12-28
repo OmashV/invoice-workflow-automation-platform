@@ -4,9 +4,11 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 from sqlalchemy.orm import Session
 
+from app.automation_context import AutomationActionResult, ExecutionId
 from app.config import Settings
 from app.db import get_engine
 from app.document_routes import READ_ERRORS, DocumentRoute
+from app.document_errors import DocumentError
 from app.document_schemas import ErrorResponse
 from app.models import ValidationIssue
 from app.validation_schemas import IssueDetails, IssuePage, ValidationResult
@@ -16,9 +18,12 @@ router = APIRouter(prefix="/api/v1", tags=["Validation"], route_class=DocumentRo
 
 
 @router.post("/documents/{document_id}/validate", responses={**READ_ERRORS, 409: {"model": ErrorResponse}})
-def validate(document_id: UUID, revalidate: bool = False) -> ValidationResult:
+def validate(document_id: UUID, revalidate: bool = False, execution_id: ExecutionId = None) -> ValidationResult | AutomationActionResult:
+    if execution_id and revalidate:
+        raise DocumentError(409, "AUTOMATION_REVALIDATION_FORBIDDEN", "Automation can run initial validation only.")
     with Session(get_engine()) as session, session.begin():
-        return validate_document(session, document_id, revalidate=revalidate, settings=Settings())
+        result = validate_document(session, document_id, revalidate=revalidate, settings=Settings(), execution_id=execution_id)
+        return AutomationActionResult(document_id=document_id, status=result.status) if execution_id else result
 
 
 @router.get("/documents/{document_id}/validation", responses=READ_ERRORS)

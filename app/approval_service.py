@@ -3,6 +3,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.automation_context import AUTOMATION_ACTOR, execution_metadata
 from app.config import Settings
 from app.document_errors import DocumentError
 from app.invoice_normalization import normalize_invoice_number, normalize_name
@@ -47,7 +48,8 @@ def check_approval_readiness(session: Session, document: Document, settings: Set
     return match.vendor.id, number
 
 
-def submit_for_approval(session: Session, document_id: UUID, payload: SubmitApproval, settings: Settings) -> ApprovalHistory:
+def submit_for_approval(session: Session, document_id: UUID, payload: SubmitApproval, settings: Settings,
+                        *, execution_id: str | None = None) -> ApprovalHistory:
     lock_workflow(session)
     document = require_document(session, document_id, lock=True)
     if document.status != DocumentStatus.VALIDATED or session.get(ApprovalRequest, document.id) is not None:
@@ -56,15 +58,19 @@ def submit_for_approval(session: Session, document_id: UUID, payload: SubmitAppr
     if validation is None or validation.event_metadata.get("outcome") != DocumentStatus.VALIDATED:
         raise DocumentError(409, "APPROVAL_VALIDATION_FAILED", "The invoice has no successful business validation.")
     vendor_id, number = check_approval_readiness(session, document, settings)
+    if execution_id and payload.demo_slot is not None:
+        raise DocumentError(409, "AUTOMATION_DEMO_SLOT_FORBIDDEN", "Automation cannot reserve an approval demonstration slot.")
     if payload.demo_slot is not None:
         if session.scalar(select(ApprovalRequest.document_id).where(ApprovalRequest.demo_slot == payload.demo_slot)) is not None:
             raise DocumentError(409, "DEMO_SLOT_TAKEN", "This synthetic demo outcome already has a designated invoice.")
-    session.add(ApprovalRequest(document_id=document.id, submitter=payload.submitter, vendor_id=vendor_id,
+    submitter = AUTOMATION_ACTOR if execution_id else payload.submitter
+    session.add(ApprovalRequest(document_id=document.id, submitter=submitter, vendor_id=vendor_id,
                                 normalized_invoice_number=number, demo_slot=payload.demo_slot,
                                 created_at=func.clock_timestamp()))
     document.status = DocumentStatus.PENDING_APPROVAL
-    record_workflow(session, document, APPROVAL_REQUESTED, payload.submitter, DocumentStatus.VALIDATED,
-                    vendor_id=str(vendor_id), normalized_invoice_number=number, demo_slot=payload.demo_slot)
+    record_workflow(session, document, APPROVAL_REQUESTED, submitter, DocumentStatus.VALIDATED,
+                    vendor_id=str(vendor_id), normalized_invoice_number=number, demo_slot=payload.demo_slot,
+                    **execution_metadata(execution_id))
     session.flush()
     return approval_history(session, document)
 

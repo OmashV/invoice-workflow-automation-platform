@@ -5,6 +5,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.automation_context import AUTOMATION_ACTOR, execution_metadata
 from app.config import Settings
 from app.document_errors import DocumentError
 from app.extraction_service import invoice_for, invoice_items, latest_attempt
@@ -124,7 +125,8 @@ def persist_findings(session: Session, document_id: UUID, active: list[Validatio
 
 
 def apply_validation(session: Session, document: Document, invoice: Invoice, vendor: Vendor | None,
-                     active: list[ValidationIssue], findings: list[Finding], *, trigger: UUID, timestamp: datetime) -> None:
+                     active: list[ValidationIssue], findings: list[Finding], *, trigger: UUID, timestamp: datetime,
+                     execution_id: str | None) -> None:
     invoice.vendor_id = vendor.id if vendor is not None else None
     persist_findings(session, document.id, active, findings, timestamp)
     requires_review = any(finding.severity in REVIEW_SEVERITIES for finding in findings)
@@ -134,14 +136,16 @@ def apply_validation(session: Session, document: Document, invoice: Invoice, ven
         "previous_status": previous_status.value, "outcome": document.status.value, "trigger_document_id": str(trigger),
         "issue_codes": sorted({finding.code for finding in findings}), "issue_count": len(findings),
         "matched_vendor": MatchedVendor.model_validate(vendor).model_dump(mode="json") if vendor is not None else None,
+        **execution_metadata(execution_id),
     }
     kinds = (COMPLETED_EVENT, REVIEW_EVENT) if requires_review else (COMPLETED_EVENT,)
     for kind in kinds:
-        session.add(AuditEvent(document_id=document.id, actor="local-validation", event_type=kind,
+        session.add(AuditEvent(document_id=document.id, actor=AUTOMATION_ACTOR if execution_id else "local-validation", event_type=kind,
                                event_metadata=details, created_at=timestamp))
 
 
-def validate_document(session: Session, document_id: UUID, *, revalidate: bool, settings: Settings) -> ValidationResult:
+def validate_document(session: Session, document_id: UUID, *, revalidate: bool, settings: Settings,
+                      execution_id: str | None = None) -> ValidationResult:
     # A run can update several documents, even if their vendor links have not been assigned yet.
     # Serialize validation transactions before taking any document row locks.
     lock_workflow(session)
@@ -182,7 +186,8 @@ def validate_document(session: Session, document_id: UUID, *, revalidate: bool, 
         pending.update((peers | former_peers) - visited)
 
         findings = invoice_findings(session, invoice, match, peers, settings)
-        apply_validation(session, document, invoice, match.vendor, active, findings, trigger=document_id, timestamp=timestamp)
+        apply_validation(session, document, invoice, match.vendor, active, findings,
+                         trigger=document_id, timestamp=timestamp, execution_id=execution_id)
 
     session.flush()
     return validation_result(session, target)

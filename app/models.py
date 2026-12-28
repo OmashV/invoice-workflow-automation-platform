@@ -179,3 +179,52 @@ class AuditEvent(UUIDPrimaryKey, CreatedAt, Base):
     event_metadata: Mapped[dict] = mapped_column(
         "metadata", JSONB(none_as_null=True), server_default=text("'{}'::jsonb"),
     )
+
+
+class NotificationType(StrEnum):
+    REVIEW_REQUIRED = "REVIEW_REQUIRED"
+    APPROVAL_REQUESTED = "APPROVAL_REQUESTED"
+    INVOICE_APPROVED = "INVOICE_APPROVED"
+    INVOICE_REJECTED = "INVOICE_REJECTED"
+    PROCESSING_FAILED = "PROCESSING_FAILED"
+
+
+class NotificationState(StrEnum):
+    PENDING = "PENDING"
+    SENDING = "SENDING"
+    RETRY = "RETRY"
+    SENT = "SENT"
+    FAILED = "FAILED"
+
+
+class Notification(UUIDPrimaryKey, UpdatedAt, Base):
+    __tablename__ = "notifications"
+    __table_args__ = (
+        Index("ix_notifications_due", "state", "next_attempt_at"),
+        Index("ix_notifications_lease", "state", "lease_expires_at"),
+        CheckConstraint("attempt_count >= 0", name="ck_notifications_attempt_count"),
+        CheckConstraint("(state = 'SENT') = (sent_at IS NOT NULL)", name="ck_notifications_sent_at"),
+        CheckConstraint("(state = 'SENDING' AND claim_token IS NOT NULL AND lease_expires_at IS NOT NULL) OR "
+                        "(state <> 'SENDING' AND claim_token IS NULL AND lease_expires_at IS NULL)",
+                        name="ck_notifications_claim"),
+        CheckConstraint("recipient IN ('review@example.invalid', 'approvals@example.invalid', "
+                        "'finance@example.invalid', 'operations@example.invalid')", name="ck_notifications_recipient"),
+    )
+
+    source_event_id: Mapped[UUID] = mapped_column(ForeignKey("audit_events.id"), unique=True)
+    document_id: Mapped[UUID] = mapped_column(ForeignKey("documents.id"), index=True)
+    notification_type: Mapped[NotificationType] = mapped_column(
+        Enum(NotificationType, native_enum=False, create_constraint=True, name="ck_notifications_type"),
+    )
+    recipient: Mapped[str] = mapped_column(String(254))
+    state: Mapped[NotificationState] = mapped_column(
+        Enum(NotificationState, native_enum=False, create_constraint=True, name="ck_notifications_state"),
+        server_default=NotificationState.PENDING.value,
+    )
+    attempt_count: Mapped[int] = mapped_column(server_default=text("0"))
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error_code: Mapped[str | None] = mapped_column(String(64))
+    claim_token: Mapped[UUID | None] = mapped_column(Uuid)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

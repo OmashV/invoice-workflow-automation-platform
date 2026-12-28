@@ -21,9 +21,12 @@ COPY alembic.ini ./
 COPY alembic ./alembic
 COPY scripts ./scripts
 COPY tests ./tests
+COPY workflows ./workflows
 COPY data/synthetic/vendors.json ./data/synthetic/vendors.json
 
 USER app
+RUN python -m scripts.demo_notifications --help > /dev/null \
+    && python -m scripts.verify_notifications --help > /dev/null
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=5s --retries=3 \
     CMD ["python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health/live', timeout=2).close()"]
