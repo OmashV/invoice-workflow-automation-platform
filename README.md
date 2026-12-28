@@ -111,6 +111,10 @@ Day 08 adds the Streamlit invoice application at `http://localhost:8501` and the
 
 Import and publish `workflows/invoice_notifications.json` as a second workflow in n8n. It delivers local synthetic notifications from committed audit events. The [dashboard guide](docs/user_interface.md) covers navigation and UI tests. The [notification guide](docs/notification_workflow.md) covers workflow import, retries, the demonstration, and inbox verification.
 
+## Analyze invoice and workflow performance
+
+Day 09 adds the Streamlit **Analytics** page with live, filterable financial and operational metrics and CSV exports. The [analytics guide](docs/business_analytics.md) defines the metrics and shows how to reconcile the API against PostgreSQL. The [extraction optimization guide](docs/extraction_optimization.md) documents the offline candidate, its benchmark reports, and the current production parser.
+
 ## Generate and verify fixtures
 
 ```powershell

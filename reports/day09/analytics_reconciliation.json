@@ -1,0 +1,24 @@
+{
+  "passed": true,
+  "database": "invoice_workflow",
+  "scope": {
+    "date_from": null,
+    "date_to": null,
+    "vendor_id": null,
+    "status": null,
+    "date_basis": "document_received_at",
+    "timezone": "Asia/Colombo"
+  },
+  "checks": {
+    "scope": true,
+    "documents": true,
+    "financials": true,
+    "extraction": true,
+    "review": true,
+    "duplicates": true,
+    "approvals": true,
+    "notifications": true
+  },
+  "documents_checked": 48,
+  "mismatched_fields": []
+}

@@ -1,5 +1,6 @@
 import streamlit as st
 
+from invoice_ui.analytics import analytics
 from invoice_ui.api import ApiError, make_api
 from invoice_ui.components import error_notice
 from invoice_ui.pages import audit_history, documents, notifications, overview, upload_invoices
@@ -7,6 +8,7 @@ from invoice_ui.queues import approval_queue, review_queue
 
 PAGES = {
     "Overview": overview,
+    "Analytics": analytics,
     "Upload Invoices": upload_invoices,
     "Document Management": documents,
     "Human Review Queue": review_queue,

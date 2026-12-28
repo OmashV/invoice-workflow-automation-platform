@@ -98,16 +98,23 @@ def assemble_line(words: list[Word]) -> str:
     words.sort(key=lambda word: word.left)
     parts = [words[0].text]
     for previous, current in zip(words, words[1:]):
-        gap = current.left - (previous.left + previous.width)
-        parts.append("   " if gap >= max(8, min(previous.height, current.height) * 1.05) else " ")
+        parts.append("   " if column_break(previous, current) else " ")
         parts.append(current.text)
     return "".join(parts)
 
 
-def ocr_lines(image: Image.Image, language: str, timeout: float, mode: int) -> list[list[Word]]:
+def column_break(previous: Word, current: Word) -> bool:
+    gap = current.left - (previous.left + previous.width)
+    return gap >= max(8, min(previous.height, current.height) * 1.05)
+
+
+def ocr_lines(image: Image.Image, language: str, timeout: float, mode: int, *, numeric_only: bool = False) -> list[list[Word]]:
+    config = f"--psm {mode}"
+    if numeric_only:
+        config += " -c tessedit_char_whitelist=0123456789.,+-"
     try:
         data = pytesseract.image_to_data(
-            image, lang=language, config=f"--psm {mode}", timeout=timeout,
+            image, lang=language, config=config, timeout=timeout,
             output_type=pytesseract.Output.DICT,
         )
     except (pytesseract.TesseractNotFoundError, pytesseract.TesseractError):
@@ -135,6 +142,14 @@ def ocr_lines(image: Image.Image, language: str, timeout: float, mode: int) -> l
 def recognize(
     image: Image.Image, settings: Settings, *, dark_bands: Sequence[tuple[int, int, int, int]] = (),
 ) -> tuple[str, list[float]]:
+    ordered = recognized_lines(image, settings, dark_bands=dark_bands)
+    confidence = [word.confidence for line in ordered for word in line if word.confidence is not None]
+    return "\n".join(assemble_line(line) for line in ordered), confidence
+
+
+def recognized_lines(
+    image: Image.Image, settings: Settings, *, dark_bands: Sequence[tuple[int, int, int, int]] = (),
+) -> list[list[Word]]:
     timeout = settings.ocr_page_timeout_seconds
     deadline = perf_counter() + timeout
     lines = ocr_lines(image, settings.ocr_language, timeout, mode=6)
@@ -157,6 +172,4 @@ def recognize(
                 [Word(word.text, word.left + left - 10, word.top + top - 10, word.width, word.height, word.confidence)
                  for word in line] for line in extra
             ])
-    ordered = sorted(lines, key=lambda line: (min(word.top for word in line), min(word.left for word in line)))
-    confidence = [word.confidence for line in ordered for word in line if word.confidence is not None]
-    return "\n".join(assemble_line(line) for line in ordered), confidence
+    return sorted(lines, key=lambda line: (min(word.top for word in line), min(word.left for word in line)))

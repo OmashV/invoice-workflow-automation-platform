@@ -5,6 +5,7 @@ from fastapi import FastAPI, Response, status
 from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.analytics_routes import router as analytics_router
 from app.automation_routes import router as automation_router
 from app.db import check_database
 from app.document_routes import router as document_router
@@ -36,6 +37,7 @@ app.include_router(document_router)
 app.include_router(validation_router)
 app.include_router(review_router)
 app.include_router(automation_router)
+app.include_router(analytics_router)
 app.include_router(notification_router)
 app.include_router(portal_router)
 

@@ -53,7 +53,8 @@ def render_pdf_page(path: Path, index: int, settings: Settings) -> tuple[ocr.Pre
     return ocr.preprocess(image, settings, upscale=False), round(scale * 72, 1)
 
 
-def recognize_page(path: Path, number: int, settings: Settings, native_characters: int | None) -> ExtractedPage:
+def recognize_page(path: Path, number: int, settings: Settings, native_characters: int | None,
+                   *, recognizer=None) -> ExtractedPage:
     metadata = PageMetadata(page_number=number, method="ocr", usable=False, native_characters=native_characters)
     try:
         if native_characters is None:
@@ -62,7 +63,7 @@ def recognize_page(path: Path, number: int, settings: Settings, native_character
             prepared, metadata.rendered_dpi = render_pdf_page(path, number - 1, settings)
         with prepared.pixels as image:
             metadata.width_px, metadata.height_px = image.size
-            content, scores = ocr.recognize(image, settings, dark_bands=prepared.dark_bands)
+            content, scores = (recognizer or ocr.recognize)(image, settings, dark_bands=prepared.dark_bands)
         metadata.ocr_confidence = ocr.confidence_summary(scores)
         metadata.usable = usable_text(content)
         if not metadata.usable:
@@ -75,7 +76,7 @@ def recognize_page(path: Path, number: int, settings: Settings, native_character
     return ExtractedPage(metadata)
 
 
-def extract_pdf(path: Path, settings: Settings) -> list[ExtractedPage]:
+def extract_pdf(path: Path, settings: Settings, *, recognizer=None) -> list[ExtractedPage]:
     with path.open("rb") as stream:
         try:
             pdf = PdfReader(stream, strict=True)
@@ -100,16 +101,16 @@ def extract_pdf(path: Path, settings: Settings) -> list[ExtractedPage]:
                     page_number=index + 1, method="native_pdf", usable=True, native_characters=len(native),
                 ), native)
             else:
-                page = recognize_page(path, index + 1, settings, len(native))
+                page = recognize_page(path, index + 1, settings, len(native), recognizer=recognizer)
             pages.append(page)
         return pages
 
 
-def extract_pages(path: Path, mime_type: str, settings: Settings) -> list[ExtractedPage]:
+def extract_pages(path: Path, mime_type: str, settings: Settings, *, recognizer=None) -> list[ExtractedPage]:
     if mime_type == "application/pdf":
-        return extract_pdf(path, settings)
+        return extract_pdf(path, settings, recognizer=recognizer)
     if mime_type in {"image/png", "image/jpeg"}:
-        return [recognize_page(path, 1, settings, None)]
+        return [recognize_page(path, 1, settings, None, recognizer=recognizer)]
     raise ocr.PageFailure("UNSUPPORTED_DOCUMENT_TYPE")
 
 
