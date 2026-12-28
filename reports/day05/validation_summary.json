@@ -1,0 +1,35 @@
+{
+  "passed": true,
+  "database": "invoice_workflow",
+  "manifest_records": 50,
+  "unique_expected_documents": 46,
+  "documents_found": 46,
+  "documents_with_validation_event": 46,
+  "exact_file_copies_excluded": 4,
+  "statuses": {
+    "VALIDATED": 31,
+    "NEEDS_REVIEW": 15
+  },
+  "other_extracted_documents": 0,
+  "expected_planted_findings": 10,
+  "planted_findings_detected": 10,
+  "business_duplicate_variants": 3,
+  "active_issue_counts": {
+    "BUSINESS_DUPLICATE": 6,
+    "MISSING_LINE_ITEM_FIELD": 6,
+    "LINE_AMOUNT_MISMATCH": 1,
+    "MISSING_INVOICE_NUMBER": 1,
+    "VENDOR_NOT_FOUND": 1,
+    "TOTAL_MISMATCH": 1,
+    "INVALID_DUE_DATE": 1
+  },
+  "additional_active_issue_counts": {
+    "MISSING_LINE_ITEM_FIELD": 6,
+    "LINE_AMOUNT_MISMATCH": 1
+  },
+  "additional_duplicate_links": [],
+  "candidates_matching_original_extraction": 46,
+  "extraction_baseline_compared": false,
+  "approval_decisions": 0,
+  "failures": {}
+}

@@ -1,12 +1,9 @@
 import json
 from pathlib import Path
-from unicodedata import normalize
+
+from app.invoice_normalization import normalize_name
 
 VENDOR_MASTER = Path(__file__).resolve().parents[1] / "data" / "synthetic" / "vendors.json"
-
-
-def normalize_name(name: str) -> str:
-    return " ".join(normalize("NFKC", name).casefold().split())
 
 
 def load_vendors() -> list[dict[str, str]]:

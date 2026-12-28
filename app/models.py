@@ -7,7 +7,7 @@ from sqlalchemy import (
     BigInteger, CheckConstraint, Date, DateTime, Enum, ForeignKey, Index, MetaData,
     Numeric, String, Text, UniqueConstraint, Uuid, func, text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -140,6 +140,7 @@ class ValidationIssue(UUIDPrimaryKey, CreatedAt, Base):
     severity: Mapped[str] = mapped_column(String(32))
     message: Mapped[str] = mapped_column(Text)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    related_document_ids: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid), server_default=text("'{}'::uuid[]"))
 
 
 class ApprovalDecision(UUIDPrimaryKey, CreatedAt, Base):

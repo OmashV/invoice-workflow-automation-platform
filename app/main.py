@@ -7,6 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.db import check_database
 from app.document_routes import router as document_router
+from app.validation_routes import router as validation_router
 
 APP_NAME = "Intelligent Invoice Processing & Business Workflow Automation Platform"
 APP_VERSION = "0.1.0"
@@ -22,9 +23,11 @@ app = FastAPI(
         {"name": "Service", "description": "Service identity and version."},
         {"name": "Health", "description": "API liveness and database readiness."},
         {"name": "Documents", "description": "Upload, list, and download original invoice files."},
+        {"name": "Validation", "description": "Validate extracted invoices and review findings."},
     ],
 )
 app.include_router(document_router)
+app.include_router(validation_router)
 
 
 @app.get("/", tags=["Service"], summary="Get application metadata")

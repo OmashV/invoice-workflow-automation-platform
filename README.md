@@ -68,6 +68,22 @@ docker compose exec -T api python -m scripts.evaluate_extraction --input-dir /tm
 
 See the [Day 04 extraction guide](docs/invoice_extraction.md) for configuration, retry behavior, metric definitions, and known limitations.
 
+## Validate extracted invoices
+
+Day 05 matches vendors, checks invoice fields and arithmetic, and routes incomplete, inconsistent, or duplicate invoices to `NEEDS_REVIEW`. Invoices with no findings requiring review move to `VALIDATED`. Validation preserves original extraction data and records issues and audit events.
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/v1/documents/{document_id}/validate` | Validate an invoice or revalidate with `?revalidate=true` |
+| `GET` | `/api/v1/documents/{document_id}/validation` | Read the latest result, optionally including issue history |
+| `GET` | `/api/v1/validation/issues` | Filter and page through validation issues |
+
+Apply migration `20261228_0003` before using these endpoints. When ready to validate development invoices, run the following batch. See the [Day 05 validation guide](docs/business_validation.md) for the rules, configuration, and read-only verification commands.
+
+```powershell
+docker compose exec -T api python -m scripts.validate_documents --api-url http://127.0.0.1:8000 --status EXTRACTED
+```
+
 ## Generate and verify fixtures
 
 ```powershell

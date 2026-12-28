@@ -1,3 +1,4 @@
+from decimal import Decimal
 from pathlib import Path
 
 from pydantic import Field, SecretStr
@@ -26,3 +27,6 @@ class Settings(BaseSettings):
     ocr_page_timeout_seconds: float = Field(default=15, gt=0, le=120)
     ocr_max_image_side: int = Field(default=4096, ge=512, le=8192)
     ocr_max_image_pixels: int = Field(default=12_000_000, ge=262_144, le=25_000_000)
+    validation_currency: str = Field(default="LKR", pattern=r"^[A-Z]{3}$")
+    validation_monetary_tolerance: Decimal = Field(default=Decimal("0.01"), ge=0)
+    validation_ocr_confidence_threshold: Decimal = Field(default=Decimal("0.85"), ge=0, le=1)

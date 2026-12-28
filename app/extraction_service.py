@@ -15,6 +15,7 @@ from app.document_storage import DocumentStorage
 from app.extraction_schemas import (
     CandidateInvoice, ExtractionDetails, ExtractionPayload, ExtractionResult, InvoiceHeader, LineItem,
 )
+from app.invoice_normalization import normalize_invoice_number
 from app.invoice_parser import parse_invoice
 from app.models import AuditEvent, Document, DocumentStatus, ExtractionAttempt, Invoice, InvoiceLineItem
 from app.ocr import PageFailure
@@ -106,7 +107,7 @@ def add_candidate(session: Session, document_id: UUID, payload: ExtractionPayloa
     for field in ("subtotal", "tax_amount", "total_amount"):
         values[field] = candidate_amount(values[field], 2, field, payload.warnings)
     number = payload.header.invoice_number
-    invoice = Invoice(document_id=document_id, normalized_invoice_number=number.casefold() if number else None, **values)
+    invoice = Invoice(document_id=document_id, normalized_invoice_number=normalize_invoice_number(number), **values)
     session.add(invoice)
     session.flush()
     for item in payload.line_items:
