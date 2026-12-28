@@ -45,7 +45,7 @@ Dispatch claims a due row with `FOR UPDATE SKIP LOCKED`, commits `SENDING`, and 
 | `NOTIFICATION_RETRY_DELAY_SECONDS` | `60` seconds before another attempt |
 | `NOTIFICATION_SMTP_TIMEOUT_SECONDS` | `5` seconds per socket operation |
 
-A stale `SENDING` row can be recovered after its five-minute lease expires. The claim token fences the database update from an earlier worker. SMTP cannot guarantee exactly-once delivery across every crash: a server can accept a message just before a worker loses its connection or fails to record success. A stable `Message-ID` lets the verifier report repeated messages and inbox/outbox discrepancies. Mailpit is a local inbox, with relay and forwarding unconfigured. Its persistent inbox is retained across restarts.
+A stale `SENDING` row can be recovered after its five-minute lease expires. The claim token fences the database update from an earlier worker. Once Mailpit acknowledges the message, a disconnect during SMTP shutdown does not trigger another attempt. Losing the message acknowledgement or failing to record success can still cause a replay. A stable `Message-ID` lets the verifier report repeated messages and inbox/outbox discrepancies. Mailpit retains its local inbox across restarts.
 
 ## Demonstration and verification
 

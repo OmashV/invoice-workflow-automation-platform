@@ -1,5 +1,6 @@
 import logging
 import smtplib
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from email.message import EmailMessage
@@ -99,8 +100,15 @@ def send_mail(claim: DeliveryClaim, timeout: float) -> None:
     message["Message-ID"] = f"<{message_id(claim.id)}>"
     message.set_content(f"{subject}.\n\nDocument ID: {claim.document_id}\n\n"
                         "Synthetic invoice workflow. Open the local invoice application to view the record.\n")
-    with smtplib.SMTP("mailpit", 1025, timeout=timeout) as smtp:
+    smtp = smtplib.SMTP("mailpit", 1025, timeout=timeout)
+    try:
         smtp.send_message(message, from_addr=SENDER, to_addrs=[recipient])
+    finally:
+        # A failed QUIT does not undo Mailpit's acceptance of the DATA command.
+        with suppress(smtplib.SMTPException, OSError):
+            smtp.quit()
+        with suppress(OSError):
+            smtp.close()
 
 
 def record_delivery(session: Session, row: Notification, event_type: str, execution_id: str | None) -> None:

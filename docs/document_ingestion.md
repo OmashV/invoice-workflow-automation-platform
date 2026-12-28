@@ -1,6 +1,6 @@
 # Day 03 document ingestion
 
-The local FastAPI service accepts one multipart file, validates and hashes its original bytes, and stages it on the document filesystem. PostgreSQL registers the document and its audit event in the same transaction. Reads return metadata or download the verified original. Day 03 uses Alembic revision `20261220_0001`.
+The local FastAPI service accepts one multipart file, validates and hashes its original bytes, and stages it on the document filesystem. PostgreSQL registers the document and its audit event in the same transaction. Reads return metadata or download the verified original. Use the current Alembic head when starting the full stack.
 
 ## API contract
 
@@ -54,7 +54,7 @@ Both audit events store the document ID, event type, timestamp, the `local-uploa
 
 ## Verification and fixture upload
 
-Run the suite against the dedicated database configured in the README. Tests check the actual database name before writes, run each committing ingestion test in its own temporary schema, and use temporary directories for storage. The end-to-end batch test exercises all 50 files through the HTTP API and expects 46 new documents and four duplicates.
+Run the suite against the dedicated database described in [testing and CI](testing_and_ci.md). Tests check the actual database name before writes, run each committing ingestion test in its own temporary schema, and use temporary directories for storage. The end-to-end batch test exercises all 50 files through the HTTP API and expects 46 new documents and four duplicates.
 
 ```powershell
 docker compose up --build --wait

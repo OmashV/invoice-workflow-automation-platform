@@ -1,10 +1,12 @@
 import json
+import smtplib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
 from threading import Barrier
+from uuid import uuid4
 
 import pytest
 from PIL import Image
@@ -13,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app import notification_routes, notification_service, portal_routes
 from app.config import Settings
-from app.models import AuditEvent, DocumentStatus, ExtractionAttempt, Notification, NotificationState
+from app.models import AuditEvent, DocumentStatus, ExtractionAttempt, Notification, NotificationState, NotificationType
 from scripts.verify_notifications import verify
 from tests.test_business_validation import new_candidate, post_validation, validation_engine
 from tests.test_document_ingestion import TEST_DB, URL, assert_error, client, storage_root, test_engine, upload
@@ -41,6 +43,34 @@ def generate_review(client, engine, invoice_number="REVIEW-1"):
     doc_id, _ = new_candidate(engine, invoice_number=invoice_number, total_amount=Decimal("12.00"))
     assert post_validation(client, doc_id)["status"] == "NEEDS_REVIEW"
     return doc_id
+
+
+@pytest.mark.parametrize("reject_data", [False, True])
+def test_smtp_quit_disconnect_preserves_the_data_result(monkeypatch, reject_data):
+    class Mailpit:
+        closed = False
+
+        def send_message(self, message, *, from_addr, to_addrs):
+            assert message["Message-ID"] == f"<{notification_service.message_id(claim.id)}>"
+            if reject_data:
+                raise smtplib.SMTPDataError(451, b"try again")
+
+        def quit(self):
+            raise smtplib.SMTPServerDisconnected("closed after DATA")
+
+        def close(self):
+            self.closed = True
+
+    mailpit = Mailpit()
+    claim = notification_service.DeliveryClaim(uuid4(), uuid4(), uuid4(), NotificationType.REVIEW_REQUIRED,
+                                                "review@example.invalid")
+    monkeypatch.setattr(notification_service.smtplib, "SMTP", lambda *args, **kwargs: mailpit)
+    if reject_data:
+        with pytest.raises(smtplib.SMTPDataError):
+            notification_service.send_mail(claim, 1)
+    else:
+        notification_service.send_mail(claim, 1)
+    assert mailpit.closed
 
 
 def test_notification_workflow_is_separate_and_calls_bounded_local_apis():

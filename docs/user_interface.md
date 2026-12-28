@@ -14,6 +14,7 @@ Open `http://localhost:8501`. The Streamlit container calls FastAPI at `http://a
 | Page | What you can do |
 | --- | --- |
 | **Overview** | Read live document, extraction, review, approval, and final decision counts. See the latest audit activity. |
+| **Analytics** | Explore invoice values by currency, vendor, and month, and inspect workflow, extraction, and delivery metrics. Filter the intake cohort and export CSV reports. |
 | **Upload Invoices** | Select multiple PDF, PNG, JPG, or JPEG files, inspect their sizes and formats, and upload them together. The results show each new document, exact duplicate, or error. New files enter `RECEIVED` and the published n8n invoice automation picks them up on its schedule. |
 | **Document Management** | Search by filename, vendor, invoice number, hash, or document ID. Filter by workflow status and move between pages. Open a document to see file metadata, the current candidate, and the original extraction. |
 | **Human Review Queue** | Filter `NEEDS_REVIEW` by issue code or severity. Inspect the original attachment alongside candidate details, extraction warnings, and validation issues. Correct fields, edit the full line-item list, or acknowledge eligible extraction warnings. |

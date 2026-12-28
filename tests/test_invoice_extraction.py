@@ -175,6 +175,22 @@ def test_extraction_persists_and_repeated_request_is_idempotent(client, extracti
         assert snapshots[digest].payload["header"]["total_amount"] == "99.99"
 
 
+def test_parser_opt_in_only_changes_new_attempts(client, extraction_engine, monkeypatch):
+    first = register(client)
+    baseline = client.post(f"{URL}/{first}/extract").json()
+    assert baseline["parser_version"] == "1.0.0"
+
+    monkeypatch.setenv("EXTRACTION_PARSER_VERSION", "1.1.0-candidate.1")
+    second = register(client, sample_pdf("TAX INVOICE\nCedar Lantern Supplies\nTotal: LKR 77.00"))
+    candidate = client.post(f"{URL}/{second}/extract").json()
+    assert candidate["parser_version"] == "1.1.0-candidate.1"
+    assert candidate["header"]["total_amount"] == "77.00"
+    assert client.post(f"{URL}/{first}/extract").json() == baseline
+    with extraction_engine.connect() as connection:
+        versions = connection.scalars(select(ExtractionAttempt.structured_output["parser_version"].as_string()))
+        assert sorted(versions) == ["1.0.0", "1.1.0-candidate.1"]
+
+
 def test_missing_source_is_failed_and_requires_explicit_retry(client, storage_root, extraction_engine):
     document_id = register(client)
     path = f"{URL}/{document_id}"

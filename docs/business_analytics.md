@@ -34,3 +34,5 @@ docker compose exec -T api python -m scripts.verify_analytics --expected-db invo
 The command queries PostgreSQL through a read-only connection and independently calculates expected counts, Decimal totals, vendor and month groups, duplicate counts, timing samples, validation frequencies, decisions, and notification states. It compares the result with the API and exits nonzero on differences. Optional `--date-from`, `--date-to`, `--vendor-id`, and `--status` verify the same filtered scope. Use `--output /tmp/analytics-reconciliation.json` to save the report. Run validation after active workflow writes settle, since the REST snapshot and independent query start separately.
 
 The [Day 09 reconciliation](../reports/day09/analytics_reconciliation.json) covered all 48 registered documents with zero differences. The approved-only and empty date selections also reconciled.
+
+The [release verifier](release_checklist.md) uses the same independent PostgreSQL comparison for the unfiltered analytics API.

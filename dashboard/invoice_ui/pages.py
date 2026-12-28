@@ -4,8 +4,8 @@ import streamlit as st
 
 from invoice_ui.api import ApiError, InvoiceApi
 from invoice_ui.components import (
-    STATUSES, audit_table, choose_document, document_table, error_notice, extraction_context, invoice_data,
-    issue_list, label, original_document, pager, status_badge, timestamp,
+    STATUSES, audit_table, choose_document, document_table, extraction_context, invoice_data,
+    label, original_document, pager, status_badge, timestamp,
 )
 
 

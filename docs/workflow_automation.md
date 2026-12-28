@@ -4,7 +4,7 @@ Compose runs n8n Community Edition from the official `docker.n8n.io/n8nio/n8n:3.
 
 ## Import and publish
 
-1. From the repository root, run `docker compose up -d --build --wait`, then `docker compose exec -T api python -m alembic upgrade head`. Day 07 uses the existing revision `20261228_0004`.
+1. From the repository root, run `docker compose up -d --build --wait`, then `docker compose exec -T api python -m alembic upgrade head` to apply the current schema.
 2. Open `http://localhost:5678` and complete the local n8n owner-account setup or sign in with your existing owner account.
 3. Create a workflow. In the editor's top-right **⋯** menu, choose **Import from File** and select `workflows/invoice_automation.json`. Save the imported workflow.
 4. Click **Publish** so the minute schedule and production webhook are registered. The production address is `http://localhost:5678/webhook/invoice-automation` and accepts `POST`. **Execute workflow** runs the Manual Trigger in the editor. [n8n workflow import and export](https://docs.n8n.io/workflows/export-import/) · [n8n webhook publishing](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook/workflow-development/)
@@ -80,7 +80,7 @@ The verifier uses a read-only database snapshot. It checks the demo routing and 
 
 Unpublish the workflow in the n8n editor to pause its schedule and production webhook. Running executions may still finish. To stop the n8n service entirely while retaining its data, run `docker compose stop n8n`.
 
-Run the full backend suite with the dedicated test database. Live workflow verification can use a disposable n8n instance, an isolated test schema, and temporary document storage.
+Create the dedicated test database using the [test setup](testing_and_ci.md) before running the full backend suite. The [release check](release_checklist.md) reads stored automation evidence and local service readiness without triggering n8n.
 
 ```powershell
 docker compose exec -e INVOICE_TEST_DATABASE=invoice_workflow_test api python -m pytest -q

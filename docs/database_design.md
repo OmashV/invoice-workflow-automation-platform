@@ -1,6 +1,6 @@
-# Day 02 database design
+# PostgreSQL database design
 
-Alembic revision `20261220_0001` creates the eight business tables in PostgreSQL 16. Alembic tracks the applied revision in `alembic_version`. The application and Alembic use the same environment-based SQLAlchemy engine. Apply the migration explicitly with `python -m alembic upgrade head`.
+Alembic revision `20261220_0001` created the initial eight business tables. Later revisions add extraction state, validation references, review and approval state, and the notification outbox. The current head is `20261228_0005`. The application and Alembic use the same environment-based SQLAlchemy engine. Apply the migrations explicitly with `python -m alembic upgrade head`.
 
 ```mermaid
 erDiagram
@@ -9,8 +9,12 @@ erDiagram
     VENDORS o|--o{ INVOICES : matches
     INVOICES ||--o{ INVOICE_LINE_ITEMS : contains
     DOCUMENTS ||--o{ VALIDATION_ISSUES : has
-    DOCUMENTS ||--o{ APPROVAL_DECISIONS : receives
+    DOCUMENTS ||--o| APPROVAL_REQUESTS : receives
+    VENDORS ||--o{ APPROVAL_REQUESTS : identifies
+    DOCUMENTS ||--o| APPROVAL_DECISIONS : receives
     DOCUMENTS ||--o{ AUDIT_EVENTS : records
+    DOCUMENTS ||--o{ NOTIFICATIONS : generates
+    AUDIT_EVENTS ||--o| NOTIFICATIONS : materializes
 
     VENDORS {
         uuid id PK
@@ -77,6 +81,12 @@ erDiagram
         text actor
         text comments
     }
+    APPROVAL_REQUESTS {
+        uuid document_id PK, FK
+        uuid vendor_id FK
+        text submitter
+        text normalized_invoice_number
+    }
     AUDIT_EVENTS {
         uuid id PK
         uuid document_id FK
@@ -84,9 +94,16 @@ erDiagram
         text actor
         jsonb metadata
     }
+    NOTIFICATIONS {
+        uuid id PK
+        uuid source_event_id FK, UK
+        uuid document_id FK
+        string state
+        integer attempt_count
+    }
 ```
 
-All tables have named primary keys and `created_at` timestamps. SQLAlchemy generates UUIDv4 IDs for inserts through the model or its table metadata. Timestamps use PostgreSQL `TIMESTAMPTZ` and `created_at` defaults to the database clock. Vendors, documents, and invoices also have `updated_at`, maintained by SQLAlchemy on updates. Foreign keys are required except for `invoices.vendor_id`. PostgreSQL's default `NO ACTION` protects referenced records from accidental cascading deletion.
+All tables have named primary keys and `created_at` timestamps. SQLAlchemy generates UUIDv4 IDs for new entity rows. An approval request uses its document ID as its primary key. Timestamps use PostgreSQL `TIMESTAMPTZ`. Vendors, documents, invoices, and notifications have an `updated_at` field. Foreign keys are required except for the optional invoice vendor and document duplicate links.
 
 | Table | Nullability and constraints |
 | --- | --- |
@@ -96,14 +113,16 @@ All tables have named primary keys and `created_at` timestamps. SQLAlchemy gener
 | `invoices` | The required document FK is unique, so there can be at most one structured invoice per document. The extracted vendor name remains available independently of an optional vendor master match. The invoice number, normalized number, dates, currency, and amounts can all be null when extraction is incomplete. |
 | `invoice_line_items` | Each row requires an invoice and a positive line number. A unique constraint enforces `(invoice_id, line_number)`. Description, quantity, unit price, net, and tax may be null to preserve incomplete line extractions. |
 | `validation_issues` | Document, code, severity, and message are required. `affected_field` can be null for a document-level issue, and `resolved_at` is null while the issue is open. The document foreign key is indexed. |
-| `approval_decisions` | Document, decision, and simulated actor are required. The actor is a text identifier and comments are optional. `created_at` records when the decision was saved. The document foreign key is indexed. |
+| `approval_requests` | One request per document. It captures the submitter and the business identity at submission. |
+| `approval_decisions` | One final decision per document. The current decision API requires a simulated actor and a comment. |
 | `audit_events` | Document, event type, simulated actor, and JSONB `metadata` are required. Metadata defaults to an empty object and is exposed in the ORM as `event_metadata`. The `(document_id, created_at)` index supports document history queries. |
+| `notifications` | A unique source audit event identifies each outbox row. State, timing, claim, and attempt fields track local delivery and recovery. |
 
 `documents.status` is authoritative. A database check limits it to `RECEIVED`, `PROCESSING`, `EXTRACTED`, `NEEDS_REVIEW`, `VALIDATED`, `PENDING_APPROVAL`, `APPROVED`, `REJECTED`, `FAILED`, and `DUPLICATE`. Revision `20261222_0002` adds `EXTRACTED` for readable extraction candidates. Approval decisions and audit events record actions and observations. Decision, severity, and event codes are text fields so the workflow can define their vocabulary as those features are built.
 
 ## Duplicate detection
 
-- **Exact file duplicates** share a SHA-256 hash. The unique constraint allows one document for those bytes. A future duplicate upload can append an audit event to that document with the incoming filename and upload context.
+- **Exact file duplicates** share a SHA-256 hash. The unique constraint allows one document for those bytes. An exact re-upload records an audit event on that document.
 - **Business duplicates** have different file hashes and share a resolved vendor and normalized invoice number. `ix_invoices_vendor_invoice_number` indexes that pair and permits both invoices to be saved for review. For fixtures, invoice numbers are normalized with case folding.
 
 ## Monetary values

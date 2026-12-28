@@ -1,6 +1,6 @@
 # Day 06 human review and approval
 
-Day 06 uses the existing validation rules to review extracted invoices, confirm business duplicates, and simulate approval decisions. Reviewer and approver names are supplied by the caller. The workflow is for local synthetic use. Production authentication, payments, and notifications are outside its scope.
+The review workflow uses the existing validation rules to correct extracted invoices, confirm business duplicates, and record simulated approval decisions. Reviewer and approver names are supplied by the caller. The [notification workflow](notification_workflow.md) captures selected committed events in a local inbox.
 
 ```mermaid
 stateDiagram-v2

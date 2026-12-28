@@ -27,7 +27,7 @@ Revision `20261222_0002` adds `EXTRACTED` to the workflow constraint. A request 
 | `POST /api/v1/documents/{document_id}/extract` | Returns HTTP 200 with the extraction result. An `EXTRACTED` document returns its existing attempt. Use `?retry=true` for `FAILED`. HTTP 404 means the document is absent. HTTP 409 means a conflicting state, active extraction, or required retry. An unreadable document returns a safe 422. Storage or database unavailability returns 503. |
 | `GET /api/v1/documents/{document_id}/extraction` | Returns the latest attempt including its state, recorded extraction data, and candidate if present. HTTP 404 means the document or extraction attempt is absent. |
 
-An interrupted worker or database outage during finalization can leave `PROCESSING` behind. Confirm the worker is gone and find its unfinished attempt and `EXTRACTION_STARTED` audit entry before any manual recovery. Resetting a genuinely abandoned claim to `FAILED` allows an explicit retry and preserves the original attempt history. A running request owns its specific attempt and checks ownership before committing. Scheduled recovery is a later workflow feature. The status migration downgrade requires that the database have no `EXTRACTED` rows.
+An interrupted worker or database outage during finalization can leave `PROCESSING` behind. Published automation can recover an abandoned claim after the configured age threshold and after acquiring the original worker's advisory lease. A running request checks ownership before committing. See [automation recovery](workflow_automation.md#retries-recovery-and-limits) for details.
 
 ## Batch and evaluation
 

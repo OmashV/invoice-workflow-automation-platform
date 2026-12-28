@@ -16,7 +16,8 @@ from scripts.notification_inbox import matches_message, read_inbox
 from scripts.verify_review_workflow import check_database
 
 
-def verify(session: Session, expected_db: str, inbox: dict[str, list[dict]], max_attempts: int) -> dict:
+def verify(session: Session, expected_db: str, inbox: dict[str, list[dict]], max_attempts: int,
+           *, require_demo_types: bool = True) -> dict:
     check_database(session, expected_db)
     now = session.scalar(select(func.clock_timestamp()))
     rows = session.execute(select(Notification, AuditEvent).outerjoin(AuditEvent, AuditEvent.id == Notification.source_event_id))
@@ -79,7 +80,7 @@ def verify(session: Session, expected_db: str, inbox: dict[str, list[dict]], max
         failures["untracked_mailpit_messages"].extend(sorted(unknown))
     if orphan_events := set(history) - known_notifications:
         failures["untracked_delivery_audit"].extend(sorted(str(item) for item in orphan_events))
-    if missing := DEMO_TYPES - set(sent_types):
+    if require_demo_types and (missing := DEMO_TYPES - set(sent_types)):
         failures["missing_sent_demo_types"].extend(sorted(missing))
     return {"passed": not failures, "database": expected_db, "notification_counts": dict(states),
             "sent_by_type": dict(sent_types), "mailpit_notification_messages": sum(map(len, inbox.values())),

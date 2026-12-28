@@ -15,12 +15,13 @@ from app.db import get_engine
 from app.document_errors import DocumentError, StorageIntegrityError
 from app.document_storage import DocumentStorage
 from app.extraction_schemas import (
-    CandidateInvoice, ExtractionDetails, ExtractionPayload, ExtractionResult, InvoiceHeader, LineItem,
+    PARSER_VERSION, CandidateInvoice, ExtractionDetails, ExtractionPayload, ExtractionResult, InvoiceHeader, LineItem,
 )
 from app.invoice_normalization import normalize_invoice_number
 from app.invoice_parser import parse_invoice
 from app.models import AuditEvent, Document, DocumentStatus, ExtractionAttempt, Invoice, InvoiceLineItem
 from app.ocr import PageFailure
+from app.optimized_extraction import CANDIDATE_VERSION, candidate_extraction
 from app.text_extraction import extract_pages
 from app.workflow_lock import lock_workflow, try_extraction_lease
 
@@ -48,8 +49,10 @@ def invoice_for(session: Session, document_id: UUID) -> Invoice | None:
 
 
 def result_for(document: Document, attempt: ExtractionAttempt) -> ExtractionResult:
-    payload = ExtractionPayload.model_validate(attempt.structured_output or {})
     metadata = attempt.execution_metadata
+    payload = ExtractionPayload.model_validate(attempt.structured_output or {
+        "parser_version": metadata.get("parser_version", PARSER_VERSION),
+    })
     state = "processing" if attempt.completed_at is None else "failed" if metadata.get("error_code") else "completed"
     return ExtractionResult(
         **payload.model_dump(), document_id=document.id, extraction_attempt_id=attempt.id,
@@ -77,7 +80,8 @@ def claim_document(document_id: UUID, retry: bool, settings: Settings, execution
             if document.status == DocumentStatus.FAILED and execution_id and not can_retry_extraction(session, document_id, previous, settings):
                 raise DocumentError(409, "AUTOMATION_RETRY_NOT_ELIGIBLE", "The document is not eligible for an automated extraction retry.")
             document.status = DocumentStatus.PROCESSING
-            attempt = ExtractionAttempt(document_id=document_id, method="unavailable")
+            attempt = ExtractionAttempt(document_id=document_id, method="unavailable",
+                                        execution_metadata={"parser_version": settings.extraction_parser_version})
             session.add(attempt)
             session.flush()
             audit(session, document_id, attempt.id, "EXTRACTION_STARTED", execution_id=execution_id)
@@ -175,15 +179,19 @@ def process_document(document_id: UUID, *, retry: bool, settings: Settings, exec
 def execute_claim(claim: Claim, settings: Settings) -> ExtractionResult:
     start = perf_counter()
     raw_text = None
-    payload = ExtractionPayload()
+    payload = ExtractionPayload(parser_version=settings.extraction_parser_version)
     error_code = None
     try:
         path = DocumentStorage(settings.document_storage_root).verify_file(
             claim.storage_key, claim.file_size_bytes, claim.sha256,
         )
-        pages = extract_pages(path, claim.mime_type, settings)
+        if settings.extraction_parser_version == CANDIDATE_VERSION:
+            payload, pages = candidate_extraction(path, claim.mime_type, settings)
+        else:
+            pages = extract_pages(path, claim.mime_type, settings)
         raw_text = "\n\f\n".join(page.text for page in pages)
-        payload = parse_invoice(pages)
+        if settings.extraction_parser_version == PARSER_VERSION:
+            payload = parse_invoice(pages)
         if not any(page.metadata.usable for page in pages):
             page_errors = [page.metadata.error_code for page in pages]
             error_code = next((code for code in ("OCR_TIMEOUT", "OCR_ERROR") if code in page_errors), None)

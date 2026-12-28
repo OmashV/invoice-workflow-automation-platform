@@ -1,6 +1,8 @@
 # Day 09 extraction optimization
 
-The production entry point still uses parser `1.0.0`. Candidate `1.1.0-candidate.1` runs through the offline benchmark. No extraction attempts or invoice candidates are written by the benchmark.
+The API uses parser `1.0.0` by default. Candidate `1.1.0-candidate.1` runs in the offline benchmark. The benchmark writes local reports and uses a read-only database connection.
+
+For an explicit trial on a local instance, set `EXTRACTION_PARSER_VERSION=1.1.0-candidate.1` in its `.env` and run `docker compose up -d --no-deps --wait api`. This selects the candidate for new extraction attempts. Existing structured results continue to report the version stored with the attempt. To restore the default for future attempts, set the option to `1.0.0` and recreate the API container.
 
 ## Development investigation
 
@@ -40,7 +42,7 @@ Both parsers completed all 46 documents, had 100% expected-present header accura
 
 Mean processing time was 465 ms in the persisted baseline, 422 ms in the same-machine baseline replay, and 484 ms for the candidate. On the same machine both medians were 7 ms. Mean image time went from 800 ms to 1,298 ms, and mean scanned PDF time went from 1,515 ms to 1,557 ms. The original attempts matched all saved Day 04 accuracy and timing reports, and their database hash matched before and after the run. Full results are in [reports/day09](../reports/day09/).
 
-The candidate meets the benchmark criteria for review. The production default stays at `1.0.0`. The remaining scan errors and the additional image latency are the main trade-offs to check on a broader set of invoices before switching.
+The candidate meets the benchmark criteria for review. The remaining scan errors and the additional image latency warrant evaluation on a broader set of invoices before making it the default.
 
 ## Limits and future evaluation
 

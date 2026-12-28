@@ -26,7 +26,7 @@ Monetary calculations use `Decimal`. Each expected line net is quantity times un
 | `VALIDATION_MONETARY_TOLERANCE` | `0.01` | Inclusive tolerance in the configured currency |
 | `VALIDATION_OCR_CONFIDENCE_THRESHOLD` | `0.85` | Minimum mean OCR confidence on the stored 0–1 scale |
 
-OCR confidence reflects recognition quality and is an uncalibrated review signal. Native text generally has no OCR score. Some extraction errors can pass arithmetic checks or escape detection when evidence is incomplete. Day 05 supports whole invoices with positive line quantities and nonnegative amounts. Credit-note handling and human corrections are outside this workflow.
+OCR confidence reflects recognition quality and is an uncalibrated review signal. Native text generally has no OCR score. Some extraction errors can pass arithmetic checks or escape detection when evidence is incomplete. Validation supports whole invoices with positive quantities and nonnegative amounts. The [review workflow](review_and_approval.md) supports audited corrections and revalidation. Credit notes are outside the supported invoice model.
 
 ## Duplicate review and workflow
 

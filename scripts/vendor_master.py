@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from app.invoice_normalization import normalize_name
+from app.invoice_normalization import normalize_name as normalize_name
 
 VENDOR_MASTER = Path(__file__).resolve().parents[1] / "data" / "synthetic" / "vendors.json"
 

@@ -1,0 +1,82 @@
+name: Continuous integration
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      COMPOSE_PROJECT_NAME: invoice-ci
+      POSTGRES_DB: invoice_workflow_test
+      POSTGRES_USER: invoice_ci
+      INVOICE_TEST_DATABASE: invoice_workflow_test
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare an isolated CI database password
+        shell: bash
+        run: |
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "POSTGRES_PASSWORD=$password" >> "$GITHUB_ENV"
+
+      - name: Lint Python
+        run: |
+          python3 -m venv "$RUNNER_TEMP/invoice-lint"
+          "$RUNNER_TEMP/invoice-lint/bin/pip" install ruff==0.15.7
+          "$RUNNER_TEMP/invoice-lint/bin/ruff" check --output-format github .
+
+      - name: Validate Compose and n8n exports
+        run: |
+          docker compose --env-file .env.example config --quiet
+          python3 -m scripts.validate_workflows
+
+      - name: Build the API and Streamlit images
+        id: images
+        run: docker compose --env-file .env.example build api streamlit
+
+      - name: Initialize PostgreSQL and verify Alembic
+        run: |
+          docker compose --env-file .env.example up -d --wait postgres
+          docker compose --env-file .env.example exec -T postgres psql -X -v ON_ERROR_STOP=1 -U invoice_ci -d invoice_workflow_test -c 'SELECT current_database()'
+          docker compose --env-file .env.example run --rm --no-deps api python -m alembic upgrade head
+          docker compose --env-file .env.example run --rm --no-deps api python -m alembic current
+          docker compose --env-file .env.example run --rm --no-deps api python -m alembic check
+
+      - name: Run backend unit and integration tests
+        run: docker compose --env-file .env.example run --no-deps --name invoice-ci-backend -e INVOICE_TEST_DATABASE api python -m pytest -q --junitxml=/tmp/backend.xml
+
+      - name: Run Streamlit UI tests
+        if: ${{ !cancelled() && steps.images.outcome == 'success' }}
+        run: docker compose --env-file .env.example run --no-deps --name invoice-ci-ui streamlit python -m pytest -q --junitxml=/tmp/streamlit.xml
+
+      - name: Collect test reports
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p .test-results
+          for suite in backend streamlit; do
+            container=invoice-ci-backend
+            if [ "$suite" = streamlit ]; then container=invoice-ci-ui; fi
+            if docker container inspect "$container" >/dev/null 2>&1; then
+              docker cp "$container:/tmp/$suite.xml" ".test-results/$suite.xml" || echo "JUnit report unavailable for $suite"
+            fi
+          done
+
+      - name: Upload JUnit reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: invoice-test-results
+          path: .test-results/*.xml
+          if-no-files-found: ignore
+          retention-days: 14
