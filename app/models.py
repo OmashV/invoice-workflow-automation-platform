@@ -66,6 +66,9 @@ class Document(UUIDPrimaryKey, UpdatedAt, Base):
             "AND position(chr(92) in storage_key) = 0",
             name="ck_documents_relative_storage_key",
         ),
+        CheckConstraint("review_version >= 0", name="ck_documents_review_version"),
+        CheckConstraint("duplicate_of_document_id IS NULL OR (duplicate_of_document_id <> id AND status = 'DUPLICATE')",
+                        name="ck_documents_duplicate_link"),
     )
 
     original_filename: Mapped[str] = mapped_column(Text)
@@ -73,6 +76,8 @@ class Document(UUIDPrimaryKey, UpdatedAt, Base):
     file_size_bytes: Mapped[int] = mapped_column(BigInteger)
     sha256: Mapped[str] = mapped_column(String(64), unique=True)
     storage_key: Mapped[str] = mapped_column(Text)
+    review_version: Mapped[int] = mapped_column(server_default=text("0"))
+    duplicate_of_document_id: Mapped[UUID | None] = mapped_column(ForeignKey("documents.id"), index=True)
     status: Mapped[DocumentStatus] = mapped_column(
         Enum(DocumentStatus, native_enum=False, create_constraint=True, name="ck_documents_status"),
         server_default=DocumentStatus.RECEIVED.value,
@@ -145,11 +150,23 @@ class ValidationIssue(UUIDPrimaryKey, CreatedAt, Base):
 
 class ApprovalDecision(UUIDPrimaryKey, CreatedAt, Base):
     __tablename__ = "approval_decisions"
+    __table_args__ = (UniqueConstraint("document_id"),)
 
     document_id: Mapped[UUID] = mapped_column(ForeignKey("documents.id"), index=True)
     decision: Mapped[str] = mapped_column(String(32))
     actor: Mapped[str] = mapped_column(Text)
     comments: Mapped[str | None] = mapped_column(Text)
+
+
+class ApprovalRequest(CreatedAt, Base):
+    __tablename__ = "approval_requests"
+    __table_args__ = (CheckConstraint("demo_slot IN ('APPROVED', 'REJECTED')", name="ck_approval_requests_demo_slot"),)
+
+    document_id: Mapped[UUID] = mapped_column(ForeignKey("documents.id"), primary_key=True)
+    submitter: Mapped[str] = mapped_column(Text)
+    vendor_id: Mapped[UUID] = mapped_column(ForeignKey("vendors.id"))
+    normalized_invoice_number: Mapped[str] = mapped_column(Text)
+    demo_slot: Mapped[str | None] = mapped_column(String(8), unique=True)
 
 
 class AuditEvent(UUIDPrimaryKey, CreatedAt, Base):

@@ -84,6 +84,21 @@ Apply migration `20261228_0003` before using these endpoints. When ready to vali
 docker compose exec -T api python -m scripts.validate_documents --api-url http://127.0.0.1:8000 --status EXTRACTED
 ```
 
+## Review and approve invoices
+
+Day 06 adds the review queue, audited corrections with automatic revalidation, explicit business duplicate resolution, and a synthetic submission and decision workflow. Apply migration `20261228_0004` before using these endpoints.
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/v1/review/queue` | List and filter invoices that need review |
+| `GET`, `PATCH` | `/api/v1/documents/{document_id}/review` | Inspect the original extraction or correct the versioned candidate |
+| `POST` | `/api/v1/documents/{document_id}/resolve-duplicate` | Select the canonical invoice and archive its matched copies |
+| `POST` | `/api/v1/documents/{document_id}/submit-for-approval` | Submit a validated invoice |
+| `POST` | `/api/v1/documents/{document_id}/decision` | Approve or reject a pending invoice |
+| `GET` | `/api/v1/documents/{document_id}/approvals` | Read the submission and decisions |
+
+The demo uses simulated finance identities and requires explicit confirmation. The [Day 06 guide](docs/review_and_approval.md) covers the workflow, API payloads, and read-only verification commands.
+
 ## Generate and verify fixtures
 
 ```powershell

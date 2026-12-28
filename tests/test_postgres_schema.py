@@ -13,21 +13,22 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_engine
-from app.models import AuditEvent, Document, DocumentStatus, ExtractionAttempt, Invoice, InvoiceLineItem, Vendor
+from app.models import AuditEvent, Document, DocumentStatus, ExtractionAttempt, Invoice, InvoiceLineItem, ValidationIssue, Vendor
 from scripts.seed_vendors import seed_vendors
 from scripts.vendor_master import load_vendors, normalize_name
 
 TEST_DB = "invoice_workflow_test"
-REVISION = "20261228_0003"
+REVISION = "20261228_0004"
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 EXPECTED_FOREIGN_KEYS = {
     "vendors": set(),
-    "documents": set(),
+    "documents": {("duplicate_of_document_id", "documents")},
     "extraction_attempts": {("document_id", "documents")},
     "invoices": {("document_id", "documents"), ("vendor_id", "vendors")},
     "invoice_line_items": {("invoice_id", "invoices")},
     "validation_issues": {("document_id", "documents")},
     "approval_decisions": {("document_id", "documents")},
+    "approval_requests": {("document_id", "documents"), ("vendor_id", "vendors")},
     "audit_events": {("document_id", "documents")},
 }
 
@@ -123,6 +124,21 @@ def test_migration_downgrades_and_upgrades_in_test_schema(connection):
     assert MigrationContext.configure(connection).get_current_revision() is None
     command.upgrade(config, "head")
     assert MigrationContext.configure(connection).get_current_revision() == REVISION
+
+
+def test_review_migration_preserves_day05_rows(connection):
+    config = alembic_config(connection)
+    command.downgrade(config, "20261228_0003")
+    doc_id = insert_document(connection)
+    connection.execute(update(Document).where(Document.id == doc_id).values(status=DocumentStatus.NEEDS_REVIEW))
+    issue_id = connection.scalar(insert(ValidationIssue).values(
+        document_id=doc_id, issue_code="TOTAL_MISMATCH", severity="ERROR", message="Amounts differ.",
+    ).returning(ValidationIssue.id))
+    command.upgrade(config, "head")
+    assert connection.execute(select(Document.status, Document.review_version, Document.duplicate_of_document_id).where(
+        Document.id == doc_id,
+    )).one() == (DocumentStatus.NEEDS_REVIEW, 0, None)
+    assert connection.scalar(select(ValidationIssue.document_id).where(ValidationIssue.id == issue_id)) == doc_id
 
 
 def test_document_hash_is_unique(connection):

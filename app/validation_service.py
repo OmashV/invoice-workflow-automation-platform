@@ -7,17 +7,20 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.document_errors import DocumentError
-from app.extraction_service import invoice_for, latest_attempt
+from app.extraction_service import invoice_for, invoice_items, latest_attempt
 from app.invoice_normalization import normalize_invoice_number
-from app.models import AuditEvent, Document, DocumentStatus, Invoice, InvoiceLineItem, ValidationIssue, Vendor
-from app.validation_rules import REVIEW_SEVERITIES, Finding, evaluate, match_vendor
+from app.models import AuditEvent, Document, DocumentStatus, Invoice, ValidationIssue, Vendor
+from app.validation_rules import REVIEW_SEVERITIES, Finding, Severity, VendorMatch, evaluate, match_vendor
 from app.validation_schemas import IssueDetails, MatchedVendor, ValidationResult
+from app.workflow_audit import INVOICE_REVIEWED
+from app.workflow_lock import lock_workflow
 
 MUTABLE_STATUSES = frozenset({DocumentStatus.EXTRACTED, DocumentStatus.VALIDATED, DocumentStatus.NEEDS_REVIEW})
 DUPLICATE_STATUSES = MUTABLE_STATUSES | {DocumentStatus.PENDING_APPROVAL, DocumentStatus.APPROVED, DocumentStatus.REJECTED}
 DUPLICATE_CODE = "BUSINESS_DUPLICATE"
 COMPLETED_EVENT = "VALIDATION_COMPLETED"
 REVIEW_EVENT = "VALIDATION_REQUIRES_REVIEW"
+ACKNOWLEDGEABLE_CODES = frozenset({"LOW_OCR_CONFIDENCE", "AMBIGUOUS_EXTRACTION"})
 
 
 def issue_query():
@@ -55,16 +58,51 @@ def validation_result(session: Session, document: Document, *, include_resolved:
     )
 
 
+def vendor_catalog(session: Session) -> dict[str, list[Vendor]]:
+    catalog = defaultdict(list)
+    for vendor in session.scalars(select(Vendor)):
+        catalog[vendor.normalized_name].append(vendor)
+    return catalog
+
+
 def matching_documents(session: Session, number: str, vendor_id: UUID, catalog: dict[str, list[Vendor]]) -> set[UUID]:
-    candidates = session.execute(select(Invoice.document_id, Invoice.extracted_vendor_name).join(
+    candidates = session.execute(select(
+        Invoice.document_id, Invoice.extracted_vendor_name, Invoice.vendor_id, Document.status,
+    ).join(
         Document, Document.id == Invoice.document_id,
     ).where(Invoice.normalized_invoice_number == number, Document.status.in_(DUPLICATE_STATUSES)))
     matches = set()
-    for candidate_id, name in candidates:
+    for candidate_id, name, stored_vendor_id, status in candidates:
+        if status == DocumentStatus.APPROVED and stored_vendor_id is not None:
+            if stored_vendor_id == vendor_id:
+                matches.add(candidate_id)
+            continue
         vendor = match_vendor(name, catalog).vendor
         if vendor is not None and vendor.id == vendor_id:
             matches.add(candidate_id)
     return matches
+
+
+def invoice_findings(session: Session, invoice: Invoice, match: VendorMatch, peers: set[UUID], settings: Settings) -> list[Finding]:
+    attempt = latest_attempt(session, invoice.document_id)
+    findings = evaluate(invoice, invoice_items(session, invoice.id), match, attempt, settings)
+    if attempt is not None and any(finding.code in ACKNOWLEDGEABLE_CODES for finding in findings):
+        events = session.scalars(select(AuditEvent.event_metadata).where(
+            AuditEvent.document_id == invoice.document_id, AuditEvent.event_type == INVOICE_REVIEWED,
+        ))
+        acknowledged = {(item["code"], item["field"], item["message"]) for event in events
+                        if event.get("extraction_attempt_id") == str(attempt.id) for item in event.get("acknowledged", [])}
+        findings = [finding for finding in findings if not (
+            finding.code in ACKNOWLEDGEABLE_CODES and finding.severity == Severity.WARNING
+            and (finding.code, finding.field, finding.message) in acknowledged
+        )]
+    if peers:
+        related = tuple(sorted(peers))
+        references = ", ".join(map(str, related))
+        findings.append(Finding(DUPLICATE_CODE, "invoice_number",
+                                f"The vendor and invoice number match other documents ({references}).",
+                                related_document_ids=related))
+    return findings
 
 
 def persist_findings(session: Session, document_id: UUID, active: list[ValidationIssue], findings: list[Finding],
@@ -106,7 +144,7 @@ def apply_validation(session: Session, document: Document, invoice: Invoice, ven
 def validate_document(session: Session, document_id: UUID, *, revalidate: bool, settings: Settings) -> ValidationResult:
     # A run can update several documents, even if their vendor links have not been assigned yet.
     # Serialize validation transactions before taking any document row locks.
-    session.execute(select(func.pg_advisory_xact_lock(0x494E564F, 5)))
+    lock_workflow(session)
     target = require_document(session, document_id, lock=True)
     if target.status not in MUTABLE_STATUSES:
         raise DocumentError(409, "INCOMPATIBLE_DOCUMENT_STATUS", "The document cannot be validated in its current state.")
@@ -115,10 +153,7 @@ def validate_document(session: Session, document_id: UUID, *, revalidate: bool, 
             raise DocumentError(409, "REVALIDATION_REQUIRED", "Set revalidate=true to validate this document again.")
         return validation_result(session, target)
 
-    catalog = defaultdict(list)
-    for vendor in session.scalars(select(Vendor)):
-        catalog[vendor.normalized_name].append(vendor)
-
+    catalog = vendor_catalog(session)
     timestamp = session.scalar(select(func.clock_timestamp()))
     pending = {document_id}
     visited = set()
@@ -146,16 +181,7 @@ def validate_document(session: Session, document_id: UUID, *, revalidate: bool, 
             peers = groups[key] - {current_id}
         pending.update((peers | former_peers) - visited)
 
-        items = list(session.scalars(select(InvoiceLineItem).where(
-            InvoiceLineItem.invoice_id == invoice.id,
-        ).order_by(InvoiceLineItem.line_number)))
-        findings = evaluate(invoice, items, match, latest_attempt(session, current_id), settings)
-        if peers:
-            related = tuple(sorted(peers))
-            references = ", ".join(map(str, related))
-            findings.append(Finding(DUPLICATE_CODE, "invoice_number",
-                                    f"The vendor and invoice number match other documents ({references}).",
-                                    related_document_ids=related))
+        findings = invoice_findings(session, invoice, match, peers, settings)
         apply_validation(session, document, invoice, match.vendor, active, findings, trigger=document_id, timestamp=timestamp)
 
     session.flush()

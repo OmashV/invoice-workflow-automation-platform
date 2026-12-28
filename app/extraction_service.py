@@ -20,6 +20,7 @@ from app.invoice_parser import parse_invoice
 from app.models import AuditEvent, Document, DocumentStatus, ExtractionAttempt, Invoice, InvoiceLineItem
 from app.ocr import PageFailure
 from app.text_extraction import extract_pages
+from app.workflow_lock import lock_workflow
 
 
 @dataclass(frozen=True)
@@ -121,6 +122,8 @@ def finish_attempt(
     claim: Claim, payload: ExtractionPayload, raw_text: str | None, duration_ms: int, error_code: str | None,
 ) -> ExtractionResult:
     with Session(get_engine()) as session, session.begin():
+        if error_code is None:
+            lock_workflow(session)
         document = session.get(Document, claim.document_id, with_for_update=True)
         attempt = latest_attempt(session, claim.document_id)
         if (
@@ -198,6 +201,19 @@ def process_document(document_id: UUID, *, retry: bool, settings: Settings) -> E
     return result
 
 
+def invoice_items(session: Session, invoice_id: UUID) -> list[InvoiceLineItem]:
+    return list(session.scalars(select(InvoiceLineItem).where(
+        InvoiceLineItem.invoice_id == invoice_id,
+    ).order_by(InvoiceLineItem.line_number)))
+
+
+def candidate_details(invoice: Invoice, items: list[InvoiceLineItem]) -> CandidateInvoice:
+    return CandidateInvoice(
+        invoice_id=invoice.id, vendor_id=invoice.vendor_id, header=InvoiceHeader.model_validate(invoice),
+        line_items=[LineItem.model_validate(item) for item in items],
+    )
+
+
 def read_extraction(document_id: UUID) -> ExtractionDetails:
     with Session(get_engine()) as session:
         session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
@@ -211,11 +227,5 @@ def read_extraction(document_id: UUID) -> ExtractionDetails:
         candidate = None
         invoice = invoice_for(session, document_id)
         if invoice is not None:
-            items = session.scalars(select(InvoiceLineItem).where(
-                InvoiceLineItem.invoice_id == invoice.id,
-            ).order_by(InvoiceLineItem.line_number))
-            candidate = CandidateInvoice(
-                invoice_id=invoice.id, vendor_id=invoice.vendor_id, header=InvoiceHeader.model_validate(invoice),
-                line_items=[LineItem.model_validate(item) for item in items],
-            )
+            candidate = candidate_details(invoice, invoice_items(session, invoice.id))
         return ExtractionDetails(**result_for(document, attempt).model_dump(), candidate_invoice=candidate)

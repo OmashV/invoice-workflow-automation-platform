@@ -64,21 +64,24 @@ def extraction_digests(session: Session, digests: list[str]) -> dict[str, str]:
             for digest, rows in attempts.items()}
 
 
-def preserves_candidate(invoice: Invoice, items: list[InvoiceLineItem], payload: ExtractionPayload) -> bool:
+def original_candidate_values(payload: ExtractionPayload) -> tuple[dict, list[dict]]:
     header = payload.header.model_dump()
     for field in ("subtotal", "tax_amount", "total_amount"):
         header[field] = candidate_amount(header[field], 2, field, [])
-    if header != InvoiceHeader.model_validate(invoice).model_dump():
-        return False
-    if invoice.normalized_invoice_number != normalize_invoice_number(payload.header.invoice_number):
-        return False
     expected_lines = []
     for line in payload.line_items:
         values = line.model_dump()
         for field, scale in (("quantity", 4), ("unit_price", 2), ("net_line_amount", 2), ("line_tax_amount", 2)):
             values[field] = candidate_amount(values[field], scale, field, [])
         expected_lines.append(values)
-    return expected_lines == [LineItem.model_validate(item).model_dump() for item in items]
+    return header, expected_lines
+
+
+def preserves_candidate(invoice: Invoice, items: list[InvoiceLineItem], payload: ExtractionPayload) -> bool:
+    header, expected_lines = original_candidate_values(payload)
+    return (header == InvoiceHeader.model_validate(invoice).model_dump()
+            and invoice.normalized_invoice_number == normalize_invoice_number(payload.header.invoice_number)
+            and expected_lines == [LineItem.model_validate(item).model_dump() for item in items])
 
 
 def verify(session: Session, records: list[dict], expected_db: str, baseline: dict | None = None) -> tuple[dict, list[dict]]:
